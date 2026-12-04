@@ -19,6 +19,7 @@ function row(
     working,
     window_focused: focused,
     focused_seconds: stop - start,
+    branch: null,
     workspace,
     current_file: null,
     last_commit_hash: null,
