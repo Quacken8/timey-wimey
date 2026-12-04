@@ -21,7 +21,7 @@ export type TimeEntry = {
 
 /** Sets up a checker that checks whether the user has worked in the last cycle */
 export const workingCheckerSetup: CheckerSetuper = (context) => {
-  let working: boolean = true;
+  let working: boolean = false;
   subscribe(
     vscode.workspace.onDidChangeTextDocument(async () => {
       working = true;
