@@ -9,6 +9,22 @@ const DEFAULT_WRITE_INTERVAL_MINUTES = 5;
 const MIN_WRITE_INTERVAL_MINUTES = 1;
 const MAX_WRITE_INTERVAL_MINUTES = 60;
 
+export function getAliases(): Record<string, string> {
+  const settings = vscode.workspace.getConfiguration("timeyWimey");
+  const configured = settings.get<Record<string, unknown>>("aliases");
+  const aliases: Record<string, string> = {};
+
+  if (configured !== undefined && configured !== null) {
+    for (const [key, value] of Object.entries(configured)) {
+      if (typeof value === "string") {
+        aliases[key] = value;
+      }
+    }
+  }
+
+  return aliases;
+}
+
 export function getInterval(): number {
   const settings = vscode.workspace.getConfiguration("timeyWimey");
   const configured = settings.get<number>("writeInterval");

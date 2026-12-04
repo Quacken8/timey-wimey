@@ -1,23 +1,29 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getWorkspaces } from "./backendAsker";
+  import type { WorkspaceList } from "./protocol";
+  import { resolveWorkspaceAlias, workspaceBasename } from "./aliases";
 
   let { selectedWorkspaces = $bindable() }: {
     selectedWorkspaces?: Set<string>;
   } = $props();
 
-  let workspaces = $state<Promise<string[]>>(new Promise(() => {}));
+  let workspaces = $state<Promise<WorkspaceList>>(new Promise(() => {}));
+
+  const labelFor = (workspace: string, aliases: Record<string, string>) =>
+    resolveWorkspaceAlias(workspace, aliases) ??
+    (workspaceBasename(workspace) || workspace);
 
   onMount(() => {
     workspaces = getWorkspaces();
-    workspaces.then((ws) => {
+    workspaces.then(({ workspaces: ws }) => {
       if (selectedWorkspaces !== undefined) return;
       selectedWorkspaces = new Set(ws);
     });
   });
 
   const invertSelection = async () => {
-    const ws = await workspaces;
+    const { workspaces: ws } = await workspaces;
     const selected = selectedWorkspaces ?? new Set<string>();
     selectedWorkspaces = new Set(
       ws.filter((workspace) => !selected.has(workspace))
@@ -31,7 +37,7 @@
 <ul>
   {#await workspaces}
     <li>Loading...</li>
-  {:then ws}
+  {:then { workspaces: ws, aliases }}
     {#each ws as workspace}
       <li>
         <input
@@ -47,7 +53,7 @@
             selectedWorkspaces = selected;
           }}
         />
-        {workspace}
+        {labelFor(workspace, aliases)}
       </li>
     {/each}
   {:catch error}

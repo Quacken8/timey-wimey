@@ -13,6 +13,11 @@ export type StatsData = {
   minutes: number;
 }[];
 
+export type WorkspaceList = {
+  workspaces: string[];
+  aliases: Record<string, string>;
+};
+
 export type InsertResult = { status: "inserted" } | { status: "cancelled" };
 
 export type RemoveResult =

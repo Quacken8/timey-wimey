@@ -6,6 +6,9 @@ import { getDB } from "../db/db";
 import type { DBRowSelect } from "../db/schema";
 import { dateSetLength } from "./dateSetLength";
 import { minutesToString } from "./parseForUI";
+import { resolveWorkspaceAlias, workspaceBasename } from "../aliases";
+import type { WorkspaceAliases } from "../aliases";
+import { getAliases } from "../settingsHandler";
 
 const NO_WORKSPACE = "no workspace";
 
@@ -18,13 +21,10 @@ export type WorkspaceBreakdown = {
   }[];
 };
 
-const workspaceBasename = (workspace: string): string => {
-  const trimmed = workspace.replace(/^file:\/\//, "").replace(/[\\/]+$/, "");
-  const segments = trimmed.split(/[\\/]/);
-  return segments[segments.length - 1] ?? "";
-};
-
-export function todaysBreakdown(rows: DBRowSelect[]): WorkspaceBreakdown {
+export function todaysBreakdown(
+  rows: DBRowSelect[],
+  aliases: WorkspaceAliases = {}
+): WorkspaceBreakdown {
   const intervals = rows.filter((row) => row.working || row.window_focused);
   const groups = new Map<string, DBRowSelect[]>();
 
@@ -44,7 +44,8 @@ export function todaysBreakdown(rows: DBRowSelect[]): WorkspaceBreakdown {
       label:
         workspace === NO_WORKSPACE
           ? NO_WORKSPACE
-          : workspaceBasename(workspace) || NO_WORKSPACE,
+          : resolveWorkspaceAlias(workspace, aliases) ??
+            (workspaceBasename(workspace) || NO_WORKSPACE),
       minutes: dateSetLength(groupRows),
     }))
     .sort(
@@ -106,7 +107,7 @@ export const subscribeStatusBar = async (
   const refresh = async (): Promise<string> => {
     const now = dayjs();
     const rows = await db.getRows(now.startOf("day"), now);
-    const breakdown = todaysBreakdown(rows);
+    const breakdown = todaysBreakdown(rows, getAliases());
     const text = minutesToString(breakdown.totalMinutes);
 
     const markdown = formatBreakdown(breakdown);
