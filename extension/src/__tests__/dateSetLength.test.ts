@@ -21,6 +21,7 @@ function rowFromInterval(
     interval_minutes: (stop - start) / 60,
     working: true,
     window_focused: true,
+    focused_seconds: (stop - start),
     workspace,
     current_file: null,
     last_commit_hash: null,
