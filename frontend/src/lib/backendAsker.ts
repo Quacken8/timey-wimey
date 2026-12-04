@@ -6,6 +6,7 @@ import type {
   RemoveResult,
   StatsData,
   SummaryData,
+  WorkspaceList,
 } from "./protocol";
 
 export type SavedState = {
@@ -114,7 +115,7 @@ export function getTagStats(
   return request({ type: "tagStats", from, to, workspaces });
 }
 
-export function getWorkspaces(): Promise<string[]> {
+export function getWorkspaces(): Promise<WorkspaceList> {
   return request({ type: "workspaces" });
 }
 

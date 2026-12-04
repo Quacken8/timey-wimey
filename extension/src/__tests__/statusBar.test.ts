@@ -78,6 +78,37 @@ describe("todaysBreakdown", () => {
       "beta",
     ]);
   });
+
+  it("labels a workspace with its alias", () => {
+    const breakdown = todaysBreakdown(
+      [row("/home/ondra/code/alpha", BASE, BASE + 600)],
+      { alpha: "sonda" }
+    );
+
+    expect(breakdown.workspaces).toEqual([
+      { workspace: "/home/ondra/code/alpha", label: "sonda", minutes: 10 },
+    ]);
+  });
+
+  it("falls back to the basename without a matching alias", () => {
+    const breakdown = todaysBreakdown(
+      [row("/home/ondra/code/alpha", BASE, BASE + 600)],
+      { beta: "other" }
+    );
+
+    expect(breakdown.workspaces.map(({ label }) => label)).toEqual(["alpha"]);
+  });
+
+  it("leaves the no workspace bucket untouched", () => {
+    const breakdown = todaysBreakdown(
+      [row(null, BASE, BASE + 600)],
+      { "no workspace": "aliased" }
+    );
+
+    expect(breakdown.workspaces).toEqual([
+      { workspace: "no workspace", label: "no workspace", minutes: 10 },
+    ]);
+  });
 });
 
 describe("formatBreakdown", () => {
@@ -97,6 +128,22 @@ describe("formatBreakdown", () => {
         "- **beta** — 0h 30m  ",
         "  `C:\\Users\\ondra\\beta`",
         "- **no workspace** — 0h 10m",
+      ].join("\n")
+    );
+  });
+
+  it("shows an alias with the full path on the secondary line", () => {
+    const breakdown = todaysBreakdown(
+      [row("/home/ondra/code/alpha", BASE, BASE + 600)],
+      { alpha: "sonda" }
+    );
+
+    expect(formatBreakdown(breakdown)).toBe(
+      [
+        "**Today by workspace** — 0h 10m",
+        "",
+        "- **sonda** — 0h 10m  ",
+        "  `/home/ondra/code/alpha`",
       ].join("\n")
     );
   });

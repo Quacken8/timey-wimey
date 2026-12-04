@@ -11,6 +11,7 @@ import { binForHistogram } from "./histogramBinner";
 import type { HistogramData } from "./histogramBinner";
 import type { CheckerOutput } from "../types";
 import { MAX_TAG_LENGTH } from "../sessionTag";
+import { getAliases } from "../settingsHandler";
 
 dayjs.extend(customParseFormat);
 
@@ -21,7 +22,10 @@ export type FullDataAnswer = {
 
 export type WorkspacesAnswer = {
   address: number;
-  content: string[];
+  content: {
+    workspaces: string[];
+    aliases: Record<string, string>;
+  };
 };
 
 export type SummaryAnswer = {
@@ -214,7 +218,7 @@ export function registerApiReplies(
           );
           break;
         case "workspaces":
-          reply(await db.getWorkspaces());
+          reply({ workspaces: await db.getWorkspaces(), aliases: getAliases() });
           break;
         case "summary":
           reply(
