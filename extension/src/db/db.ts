@@ -1,5 +1,6 @@
 import { CheckerOutput } from "../types";
 import {
+  type DBRowInsert,
   type DBRowSelect,
   migrationQuery,
   parseForDB,
@@ -12,15 +13,23 @@ import { dateSetLength } from "../ui/dateSetLength";
 import { spawn, execSync } from "child_process";
 import { getPeriodOfRange } from "../ui/histogramBinner";
 
+const busyTimeoutMs = 5000;
+let sharedDB: DB | undefined;
+let sharedDBCommand: string | undefined;
+
 export async function getDB(context: vscode.ExtensionContext): Promise<DB> {
   const sqliteInvoker =
     vscode.workspace.getConfiguration("timeyWimey").get<string>("dbCommand") ??
     "sqlite3";
-  return new DB(context, sqliteInvoker);
+  if (sharedDB === undefined || sharedDBCommand !== sqliteInvoker) {
+    sharedDB = new DB(context, sqliteInvoker);
+    sharedDBCommand = sqliteInvoker;
+  }
+  return sharedDB;
 }
 
 export const reduceToPerRepo = (rows: DBRowSelect[]) =>
-  rows.reduce((acc, row) => {
+  rows.reduce<Record<string, number>>((acc, row) => {
     const key = row.workspace ?? "no workspace";
     const workingMinutes = row.working ? row.interval_minutes : 0;
     if (acc[key]) {
@@ -29,16 +38,45 @@ export const reduceToPerRepo = (rows: DBRowSelect[]) =>
       acc[key] = workingMinutes;
     }
     return acc;
-  }, {} as Record<string, number>);
-
-function escape(s: string): string {
-  const dangerChars = ["'", "\n", ";"];
-  return [...s].map((ch) => (ch in dangerChars ? `\\${ch}` : ch)).join("");
-}
+  }, {});
 
 /// just something so fucked up it's likely it won't appear in any filename
 const stdOutColSeparator = "]:]]:]]::";
 const stdOutRowSeparator = "[:[[:[[::";
+
+type InsertColumn = Exclude<(typeof tableCols)[number], "id">;
+const insertColumns = tableCols.filter(
+  (column): column is InsertColumn => column !== "id"
+);
+
+function sqlText(value: string): string {
+  const hex = Buffer.from(value, "utf8").toString("hex");
+  return `CAST(x'${hex}' AS TEXT)`;
+}
+
+function sqlValue(
+  value: string | number | boolean | null | undefined
+): string {
+  if (value === undefined || value === null) {
+    return "NULL";
+  }
+  if (typeof value === "boolean") {
+    return value ? "1" : "0";
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      throw new Error(`Cannot store non-finite number ${value} in database`);
+    }
+    return String(value);
+  }
+  return sqlText(value);
+}
+
+export function buildInsertQuery(row: DBRowInsert): string {
+  return `INSERT INTO entries (${insertColumns.join(", ")}) VALUES (${insertColumns
+    .map((column) => sqlValue(row[column]))
+    .join(", ")})`;
+}
 
 function executeSQLiteCommand({
   sqliteInvoker,
@@ -54,6 +92,8 @@ function executeSQLiteCommand({
   return new Promise((resolve, reject) => {
     const sqlite3 = spawn(sqliteInvoker, [
       ...sqliteCommands.flatMap((c) => [`-cmd`, `${c}`]),
+      "-cmd",
+      `.timeout ${busyTimeoutMs}`,
       `${vscode.Uri.parse(dbFileUri)
         .fsPath.replace(/^file:\/\//, "")
         .replace(/^\\\\/, "\\")}`,
@@ -71,9 +111,11 @@ function executeSQLiteCommand({
       stderr += data;
     });
 
+    sqlite3.on("error", reject);
+
     sqlite3.on("close", (code) => {
-      if (code !== 0 || stderr) {
-        reject(new Error(`Sqlite error ${stderr}`));
+      if (code !== 0) {
+        reject(new Error(`Sqlite error (exit code ${code}): ${stderr}`));
       } else {
         resolve(stdout);
       }
@@ -86,43 +128,50 @@ function executeSQLiteCommand({
 class DB {
   #context: vscode.ExtensionContext;
   #sqliteInvoker: string;
+  #queue: Promise<unknown> = Promise.resolve();
   constructor(context: vscode.ExtensionContext, sqliteInvoker: string) {
-    // check sqlite is here
-    if (sqliteInvoker === "sqlite3") {
-      try {
-        execSync("sqlite3 --version");
-      } catch (err) {
-        vscode.window.showErrorMessage(
-          "Timey: sqlite3 command not availible on the machine! You can install it here: https://www.sqlite.org/download.html. Don't forget to put it in PATH availble to vscode"
-        );
-        throw new Error(
-          "sqlite3 command not availible on the machine! You can install it here: https://www.sqlite.org/download.html. Don't forget to put it in PATH"
-        );
-      }
+    try {
+      execSync(`${sqliteInvoker} --version`, { stdio: "ignore" });
+    } catch {
+      const message = `Timey: ${sqliteInvoker} command not availible on the machine! You can install it here: https://www.sqlite.org/download.html. Don't forget to put it in PATH availble to vscode`;
+      vscode.window.showErrorMessage(message);
+      throw new Error(message);
     }
     this.#context = context;
     this.#sqliteInvoker = sqliteInvoker;
-    this.doMigrate();
-  }
-  async getWorkspaces() {
-    const rawOut = await executeSQLiteCommand({
-      sqliteInvoker: this.#sqliteInvoker,
-      dbFileUri: this.getFilePath(),
-      sqliteCommands: [
-        `.separator '${stdOutColSeparator}' '${stdOutRowSeparator}'`,
-      ],
-      query:
-        "SELECT workspace FROM entries GROUP BY workspace ORDER BY MAX(date) DESC;",
+    const migration = this.#enqueue(() => this.doMigrate());
+    migration.catch((error) => {
+      console.error("Timey: database migration failed", error);
     });
-    const res = rawOut
-      .split(stdOutRowSeparator)
-      .slice(0, -1)
-      .map((row) =>
-        row.split(stdOutColSeparator)[0] === ""
-          ? "no workspace"
-          : row.split(stdOutColSeparator)[0]
-      );
-    return res;
+  }
+
+  #enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.#queue.then(operation);
+    this.#queue = result.catch(() => undefined);
+    return result;
+  }
+
+  async getWorkspaces() {
+    return this.#enqueue(async () => {
+      const rawOut = await executeSQLiteCommand({
+        sqliteInvoker: this.#sqliteInvoker,
+        dbFileUri: this.getFilePath(),
+        sqliteCommands: [
+          `.separator '${stdOutColSeparator}' '${stdOutRowSeparator}'`,
+        ],
+        query:
+          "SELECT workspace FROM entries GROUP BY workspace ORDER BY MAX(date) DESC;",
+      });
+      const res = rawOut
+        .split(stdOutRowSeparator)
+        .slice(0, -1)
+        .map((row) =>
+          row.split(stdOutColSeparator)[0] === ""
+            ? "no workspace"
+            : row.split(stdOutColSeparator)[0]
+        );
+      return res;
+    });
   }
 
   getFolderPath() {
@@ -156,44 +205,37 @@ class DB {
     workspaces?: string[]
   ): Promise<DBRowSelect[]> {
     const period = getPeriodOfRange(from, to);
-    from = from.endOf(period);
-    let rawOut;
+    from = from.startOf(period);
     const sqliteCommands = [
       `.separator '${stdOutColSeparator}' '${stdOutRowSeparator}'`,
-      `.parameter init`,
-      `.parameter set :from '${from.unix()}'`,
-      `.parameter set :to '${to.unix()}'`,
     ];
+    let query = `SELECT * FROM entries WHERE date BETWEEN ${from.unix()} AND ${to.unix()}`;
     if (workspaces !== undefined) {
       if (workspaces.length === 0) {
         return Promise.resolve([]);
       }
-      sqliteCommands.push(
-        ...workspaces.map((workspace, i) => {
-          const name =
-            workspace === "no workspace" ? "NULL" : `'${escape(workspace)}'`;
-          return `.parameter set :workspace${i} ${name}`;
-        })
+      const named = workspaces.filter(
+        (workspace): workspace is string => workspace !== "no workspace"
       );
-      const query = `SELECT * FROM entries WHERE date BETWEEN :from AND :to AND workspace IN (${Array.from(
-        { length: workspaces.length },
-        (_, i) => `:workspace${i}`
-      ).join(",")})`;
-      rawOut = await executeSQLiteCommand({
-        sqliteInvoker: this.#sqliteInvoker,
-        dbFileUri: this.getFilePath(),
-        sqliteCommands,
-        query,
-      });
-    } else {
-      const query = "SELECT * FROM entries WHERE date BETWEEN :from AND :to";
-      rawOut = await executeSQLiteCommand({
-        sqliteInvoker: this.#sqliteInvoker,
-        dbFileUri: this.getFilePath(),
-        sqliteCommands,
-        query,
-      });
+      const conditions: string[] = [];
+      if (named.length > 0) {
+        conditions.push(
+          `workspace IN (${named.map((workspace) => sqlText(workspace)).join(", ")})`
+        );
+      }
+      if (named.length !== workspaces.length) {
+        conditions.push("workspace IS NULL");
+      }
+      query += ` AND (${conditions.join(" OR ")})`;
     }
+    const rawOut = await this.#enqueue(() =>
+      executeSQLiteCommand({
+        sqliteInvoker: this.#sqliteInvoker,
+        dbFileUri: this.getFilePath(),
+        sqliteCommands,
+        query,
+      })
+    );
     const possiblyNull: (x: string) => null | string = (x: string) =>
       x === "" ? null : x;
     if (rawOut === "") return [];
@@ -219,29 +261,14 @@ class DB {
 
   async insert(row: Promise<CheckerOutput>[]) {
     const resolved = parseForDB(await Promise.all(row));
-    const colsWithoutId = tableCols.filter((c) => c !== "id") as Exclude<
-      (typeof tableCols)[number],
-      "id"
-    >[];
-    const sqliteCommands = [".parameter init"];
-    sqliteCommands.push(
-      ...colsWithoutId.map(
-        (c) =>
-          `.parameter set :${c} ${
-            resolved[c] === undefined ? `NULL` : `'${resolved[c]}'`
-          }`
-      )
+    return this.#enqueue(() =>
+      executeSQLiteCommand({
+        sqliteInvoker: this.#sqliteInvoker,
+        dbFileUri: this.getFilePath(),
+        sqliteCommands: [],
+        query: buildInsertQuery(resolved),
+      })
     );
-    const query = `INSERT INTO entries (${colsWithoutId.join(
-      ", "
-    )}) VALUES (${colsWithoutId.map((c) => `:${c}`).join(", ")})`;
-
-    return await executeSQLiteCommand({
-      sqliteInvoker: this.#sqliteInvoker,
-      dbFileUri: this.getFilePath(),
-      sqliteCommands,
-      query,
-    });
   }
 
   public async getLineCount({
@@ -252,34 +279,33 @@ class DB {
     date: dayjs.Dayjs | undefined;
   }): Promise<number> {
     let query = "SELECT COUNT(*) FROM entries";
-    const conditions = [];
-    const sqliteCommands = [];
+    const conditions: string[] = [];
 
     if (workspace !== undefined) {
-      conditions.push("workspace = :workspace");
-      const name =
-        workspace === "no workspace" ? "NULL" : `'${escape(workspace)}'`;
-      sqliteCommands.push(`.parameter set :workspace ${name}`);
+      conditions.push(
+        workspace === "no workspace"
+          ? "workspace IS NULL"
+          : `workspace = ${sqlText(workspace)}`
+      );
     }
 
     if (date !== undefined) {
-      conditions.push("date < :timestamp");
-      sqliteCommands.push(`.parameter set :timestamp '${date.unix()}`);
+      conditions.push(`date < ${date.unix()}`);
     }
 
     if (conditions.length > 0) {
       query += " WHERE " + conditions.join(" AND ");
-      sqliteCommands.unshift(".parameter init");
     }
 
-    return Number(
-      await executeSQLiteCommand({
+    const rawOut = await this.#enqueue(() =>
+      executeSQLiteCommand({
         sqliteInvoker: this.#sqliteInvoker,
         dbFileUri: this.getFilePath(),
-        sqliteCommands,
+        sqliteCommands: [],
         query,
       })
     );
+    return Number(rawOut);
   }
 
   public async deleteRows(
@@ -292,21 +318,23 @@ class DB {
         }
   ) {
     let query = "DELETE FROM entries";
-    const sqliteCommands = [".parameter init"];
     if ("workspace" in arg) {
-      query += " WHERE workspace = :workspace";
-      sqliteCommands.push(`.parameter set :workspace ${escape(arg.workspace)}`);
+      query +=
+        arg.workspace === "no workspace"
+          ? " WHERE workspace IS NULL"
+          : ` WHERE workspace = ${sqlText(arg.workspace)}`;
     } else {
-      query += " WHERE date < :date";
-      sqliteCommands.push(`.parameter set :date ${arg.date.unix()}`);
+      query += ` WHERE date < ${arg.date.unix()}`;
     }
 
-    return await executeSQLiteCommand({
-      sqliteInvoker: this.#sqliteInvoker,
-      dbFileUri: this.getFilePath(),
-      sqliteCommands,
-      query,
-    });
+    return this.#enqueue(() =>
+      executeSQLiteCommand({
+        sqliteInvoker: this.#sqliteInvoker,
+        dbFileUri: this.getFilePath(),
+        sqliteCommands: [],
+        query,
+      })
+    );
   }
 
   async doMigrate() {
@@ -314,7 +342,7 @@ class DB {
       vscode.Uri.joinPath(this.#context.globalStorageUri, "db")
     );
 
-    const query = migrationQuery;
+    const query = `PRAGMA busy_timeout = ${busyTimeoutMs}; ${migrationQuery}`;
     await executeSQLiteCommand({
       sqliteInvoker: this.#sqliteInvoker,
       dbFileUri: this.getFilePath(),
