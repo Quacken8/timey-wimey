@@ -17,8 +17,21 @@
   onMount(() => {
     workspaces = getWorkspaces();
     workspaces.then(({ workspaces: ws }) => {
-      if (selectedWorkspaces !== undefined) return;
-      selectedWorkspaces = new Set(ws);
+      if (selectedWorkspaces === undefined) {
+        selectedWorkspaces = new Set(ws);
+        return;
+      }
+      const available = new Set(ws);
+      const stale = [...selectedWorkspaces].filter(
+        (workspace) => !available.has(workspace)
+      );
+      if (stale.length > 0) {
+        selectedWorkspaces = new Set(
+          [...selectedWorkspaces].filter((workspace) =>
+            available.has(workspace)
+          )
+        );
+      }
     });
   });
 
