@@ -30,8 +30,8 @@
 {#if data}
   {#await data then [summary, topFiles, branches, commits, tags]}
     <h2>Summary</h2>
-    <div>Time spent working: {toHoursMinutes(summary.focusedMinutes)}</div>
     <div>Time spent writing: {toHoursMinutes(summary.workingMinutes)}</div>
+    <div>Time in focused window: {toHoursMinutes(summary.focusedMinutes)}</div>
 
     <h2>By branch</h2>
     <ul>
