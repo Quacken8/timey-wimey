@@ -1,18 +1,27 @@
 <script lang="ts">
-  import { histogram, type Data } from "thistogram";
-  import type { DateRange } from "./DateSelector.svelte";
+  import { histogram } from "thistogram";
+  import type { DateRange } from "./dateRange";
   import { getHistogramData } from "./backendAsker";
-  export let selectedRange: DateRange;
-  export let selectedWorkspaces: Set<string> = new Set();
-  export let width = 0;
-  $: graphData =
-    selectedRange === undefined
+
+  let {
+    selectedRange,
+    selectedWorkspaces,
+    width = 0,
+  }: {
+    selectedRange: DateRange;
+    selectedWorkspaces: Set<string> | undefined;
+    width?: number;
+  } = $props();
+
+  const graphData = $derived(
+    selectedWorkspaces === undefined
       ? undefined
       : getHistogramData(
-          selectedRange.from.toDate(),
-          selectedRange.to.toDate(),
+          selectedRange.from,
+          selectedRange.to,
           [...selectedWorkspaces]
-        );
+        )
+  );
 </script>
 
 <h2>Graph</h2>
@@ -26,7 +35,7 @@
           type: "bar",
           showValues: true,
           drawOptions: {
-            histoChars: ["", ":"], //["▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"],
+            histoChars: ["", ":"],
           },
           significantDigits: 2,
           headers: ["time", "hours"],
@@ -44,5 +53,6 @@
     font-family: monospace;
     white-space: pre;
     overflow: hidden;
+    color: var(--vscode-charts-blue, var(--vscode-foreground));
   }
 </style>

@@ -1,13 +1,16 @@
 <script lang="ts">
-  import { createEventDispatcher } from "svelte";
   import { openInsert, openRemove } from "./backendAsker";
 
-  export let workspace: string | undefined = undefined;
+  let {
+    workspace = undefined,
+    onChanged,
+  }: {
+    workspace?: string;
+    onChanged: () => void;
+  } = $props();
 
-  const dispatch = createEventDispatcher<{ changed: null }>();
-
-  let notice = "";
-  let busy = false;
+  let notice = $state("");
+  let busy = $state(false);
 
   const insert = async () => {
     busy = true;
@@ -16,7 +19,7 @@
       const result = await openInsert(workspace);
       if (result.status === "inserted") {
         notice = "Entry inserted.";
-        dispatch("changed", null);
+        onChanged();
       } else {
         notice = "Insert cancelled.";
       }
@@ -39,7 +42,7 @@
             : `Deleted ${result.rows} ${
                 result.rows === 1 ? "entry" : "entries"
               }.`;
-        dispatch("changed", null);
+        onChanged();
       } else {
         notice = "Remove cancelled.";
       }
@@ -52,8 +55,8 @@
 </script>
 
 <div>
-  <button on:click={insert} disabled={busy}> Insert an entry... </button>
-  <button on:click={remove} disabled={busy}> Remove entries... </button>
+  <button onclick={insert} disabled={busy}> Insert an entry... </button>
+  <button onclick={remove} disabled={busy}> Remove entries... </button>
 </div>
 {#if notice}
   <p class="notice">{notice}</p>
