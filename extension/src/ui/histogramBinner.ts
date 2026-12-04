@@ -22,7 +22,6 @@ export function binForHistogram(
       current_file: null,
       workspace: null,
       working: false,
-      custom: null,
       id: 0,
       last_commit_hash: null,
       window_focused: false,
