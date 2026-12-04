@@ -1,0 +1,15 @@
+// Launch the extension from the repo root: F5 here opens the Extension
+// Development Host with extension/ as the development extension.
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}/extension"],
+      "outFiles": ["${workspaceFolder}/extension/dist/**/*.js"],
+      "preLaunchTask": "build-extension"
+    }
+  ]
+}
