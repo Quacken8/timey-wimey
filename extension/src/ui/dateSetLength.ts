@@ -1,65 +1,30 @@
-import dayjs from "dayjs";
-import minMax from "dayjs/plugin/minMax";
-import isBetween from "dayjs/plugin/isBetween";
-dayjs.extend(isBetween);
-dayjs.extend(minMax);
-/// Returns total non-overlapping length of set of dayjs intervals in minutes
-export function dateSetLength(
-  timeEntries: { date: Date; interval_minutes: number }[]
-): number {
-  if (timeEntries.length === 0) return 0;
-  if (timeEntries.length === 1) return timeEntries[0].interval_minutes;
-  const intervals = timeEntries
-    .map((row) => ({
-      from: dayjs(row.date).subtract(row.interval_minutes, "minutes"),
-      to: dayjs(row.date),
-    }))
-    .sort((a, b) => a.from.diff(b.from));
+import type { DBRowSelect } from "../db/schema";
 
-  let merged: { from: dayjs.Dayjs; to: dayjs.Dayjs }[] = [intervals[0]];
-  for (const interval of intervals.slice(1)) {
-    const lastInMerged = merged.at(-1)!;
-    if (!lastInMerged.to.isAfter(interval.from)) merged.push(interval);
-    else
-      merged[merged.length - 1] = {
-        from: dayjs.min(lastInMerged.from, interval.from)!,
-        to: dayjs.max(lastInMerged.to, interval.to)!,
-      };
+type SweepEvent = {
+  time: number;
+  delta: number;
+};
+
+/// Returns the total non-overlapping length of a set of interval windows in minutes.
+export function dateSetLength(rows: DBRowSelect[]): number {
+  const events: SweepEvent[] = [];
+
+  for (const row of rows) {
+    const stop = row.date.getTime() / 1000;
+    const start = stop - row.interval_minutes * 60;
+    events.push({ time: start, delta: 1 }, { time: stop, delta: -1 });
   }
 
-  const res = merged.reduce(
-    (prev, curr) => prev + curr.to.diff(curr.from, "minutes"),
-    0
-  );
+  events.sort((a, b) => a.time - b.time || a.delta - b.delta);
 
-  if (timeEntries.length === 0) return 0;
-
-  const fuckedUp = merged.findIndex((f) =>
-    Number.isNaN(0 + f.to.diff(f.from, "minutes"))
-  );
-
-  const cintervals = timeEntries
-    .map((row) => ({
-      from: dayjs(row.date).subtract(row.interval_minutes, "minutes"),
-      to: dayjs(row.date),
-    }))
-    .sort((a, b) => a.from.diff(b.from));
-
-  let cmerged: { from: dayjs.Dayjs; to: dayjs.Dayjs }[] = [cintervals[0]];
-  for (const [i, interval] of cintervals.slice(1).entries()) {
-    const lastInMerged = cmerged.at(-1)!;
-    if (!lastInMerged.to.isAfter(interval.from)) cmerged.push(interval);
-    else
-      cmerged[cmerged.length - 1] = {
-        from: dayjs.min(lastInMerged.from, interval.from)!,
-        to: dayjs.max(lastInMerged.to, interval.to)!,
-      };
+  let count = 0;
+  let totalSeconds = 0;
+  for (let i = 0; i < events.length; i++) {
+    if (i > 0 && count > 0) {
+      totalSeconds += events[i].time - events[i - 1].time;
+    }
+    count += events[i].delta;
   }
 
-  const cres = cmerged.reduce(
-    (prev, curr) => prev + curr.to.diff(curr.from, "minutes"),
-    0
-  );
-
-  return res;
+  return totalSeconds / 60;
 }
