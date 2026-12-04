@@ -7,7 +7,9 @@ import { registerCommands } from "./commands";
 const repeatingSaver = new RepeatingSaver();
 const statusBarUpdater = new StatusBarUpdater();
 export async function activate(context: vscode.ExtensionContext) {
-  setTimerSettingsAndSubscribe(repeatingSaver, context);
+  context.subscriptions.push(
+    setTimerSettingsAndSubscribe(repeatingSaver, context)
+  );
   registerCommands(context);
   await subscribeStatusBar(statusBarUpdater, context);
 }

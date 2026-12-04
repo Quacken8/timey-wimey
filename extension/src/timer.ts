@@ -93,38 +93,55 @@ export class Timer {
 export class RepeatingSaver {
   timer?: Timer;
   checkers: Checker[] = [];
-  insertToDB?: (row: Promise<CheckerOutput>[]) => void;
+  insertToDB?: (row: Promise<CheckerOutput>[]) => Promise<unknown>;
   interval?: number;
 
   constructor() {}
 
   stopTimer() {
-    this.timer?.stop();
+    this.timer?.dispose();
+    this.timer = undefined;
   }
   startTimer():
     | "started"
     | { missing: "insertToDB" | "interval" | "checkers" } {
+    const interval = this.interval;
     if (this.insertToDB === undefined) {
       return { missing: "insertToDB" };
     }
-    if (this.interval === undefined) {
+    if (interval === undefined) {
       return { missing: "interval" };
     }
     if (this.checkers.length === 0) {
       return { missing: "checkers" };
     }
 
+    this.stopTimer();
+
     this.timer = new Timer({
-      interval: this.interval,
+      interval,
       repeating: true,
-      callback: () => {
-        this.insertToDB!([
+      callback: async () => {
+        const insertToDB = this.insertToDB;
+        if (insertToDB === undefined) {
+          return;
+        }
+        const row: Promise<CheckerOutput>[] = [
           Promise.resolve({
             key: "interval_minutes",
-            value: this.interval! / 1000 / 60,
+            value: interval / 1000 / 60,
           }),
           ...this.checkers.map((checker) => checker()),
-        ]);
+        ];
+        try {
+          await insertToDB(row);
+        } catch (error) {
+          console.error(
+            "Timey Wimey: failed to write a row to the database",
+            error,
+            row
+          );
+        }
       },
     });
     this.timer.start();
@@ -132,7 +149,7 @@ export class RepeatingSaver {
   }
 
   dispose() {
-    this.timer?.dispose();
+    this.stopTimer();
   }
 }
 
