@@ -1,17 +1,28 @@
 <script lang="ts">
   import WorkspaceSelector from "./WorkspaceSelector.svelte";
-  import DateSelector, { type DateRange } from "./DateSelector.svelte";
+  import DateSelector from "./DateSelector.svelte";
   import EntryEditor from "./EntryEditor.svelte";
+  import type { DateRange } from "./dateRange";
 
-  /** @bind */
-  export let selectedWorkspaces: Set<string> = new Set();
+  let {
+    selectedWorkspaces = $bindable(),
+    selectedRange = $bindable(),
+    onChanged,
+  }: {
+    selectedWorkspaces?: Set<string>;
+    selectedRange: DateRange;
+    onChanged: () => void;
+  } = $props();
 
-  /** @bind */
-  export let selectedRange: DateRange;
+  const firstWorkspace = $derived(
+    selectedWorkspaces === undefined
+      ? undefined
+      : [...selectedWorkspaces][0]
+  );
 </script>
 
 <div class="sidebar">
   <DateSelector bind:selectedRange />
-  <EntryEditor workspace={[...selectedWorkspaces][0]} on:changed />
+  <EntryEditor workspace={firstWorkspace} {onChanged} />
   <WorkspaceSelector bind:selectedWorkspaces />
 </div>

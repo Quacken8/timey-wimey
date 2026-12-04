@@ -14,11 +14,9 @@
     "allowJs": true,
     "checkJs": true,
     "isolatedModules": true,
-    "paths": {
-      "@extension/*": ["../extension/*"],
-      "@frontend/*": ["../frontend/*"]
-    }
+    "types": ["vscode-webview"]
   },
   "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
+  "exclude": ["../extension"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

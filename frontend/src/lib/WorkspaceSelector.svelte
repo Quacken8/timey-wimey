@@ -2,32 +2,31 @@
   import { onMount } from "svelte";
   import { getWorkspaces } from "./backendAsker";
 
-  /** @bind */
-  export let selectedWorkspaces: Set<string> = new Set();
+  let { selectedWorkspaces = $bindable() }: {
+    selectedWorkspaces?: Set<string>;
+  } = $props();
 
-  let workspaces: Promise<string[]> = new Promise(() => {});
-  let initialised = false;
+  let workspaces = $state<Promise<string[]>>(new Promise(() => {}));
 
   onMount(() => {
     workspaces = getWorkspaces();
     workspaces.then((ws) => {
-      if (initialised) return;
-      initialised = true;
+      if (selectedWorkspaces !== undefined) return;
       selectedWorkspaces = new Set(ws);
     });
   });
 
   const invertSelection = async () => {
-    initialised = true;
     const ws = await workspaces;
+    const selected = selectedWorkspaces ?? new Set<string>();
     selectedWorkspaces = new Set(
-      ws.filter((workspace) => !selectedWorkspaces.has(workspace))
+      ws.filter((workspace) => !selected.has(workspace))
     );
   };
 </script>
 
 <h2>Workspaces</h2>
-<button on:click={invertSelection}> Invert selection </button>
+<button onclick={invertSelection}> Invert selection </button>
 
 <ul>
   {#await workspaces}
@@ -37,14 +36,15 @@
       <li>
         <input
           type="checkbox"
-          checked={selectedWorkspaces.has(workspace)}
-          on:change={() => {
-            if (selectedWorkspaces.has(workspace)) {
-              selectedWorkspaces.delete(workspace);
+          checked={selectedWorkspaces?.has(workspace)}
+          onchange={() => {
+            const selected = new Set(selectedWorkspaces ?? []);
+            if (selected.has(workspace)) {
+              selected.delete(workspace);
             } else {
-              selectedWorkspaces.add(workspace);
+              selected.add(workspace);
             }
-            selectedWorkspaces = new Set(selectedWorkspaces);
+            selectedWorkspaces = selected;
           }}
         />
         {workspace}

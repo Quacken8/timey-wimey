@@ -1,40 +1,62 @@
 <script lang="ts">
   import Summary from "./lib/Summary.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
-  import type { DateRange } from "./lib/DateSelector.svelte";
-  import { getSummary, getTopFiles } from "./lib/backendAsker";
-  import type { SummaryData } from "@extension/src/ui/parseForUI";
   import Graph from "./lib/Graph.svelte";
+  import {
+    getSavedState,
+    getSummary,
+    getTopFiles,
+    saveState,
+  } from "./lib/backendAsker";
+  import { defaultRange, parseRange } from "./lib/dateRange";
+  import type { DateRange } from "./lib/dateRange";
+  import type { SummaryData } from "./lib/protocol";
 
-  let selectedWorkspaces: Set<string>;
-  let selectedRange: DateRange;
+  const saved = getSavedState();
 
-  let summaryData: Promise<SummaryData>;
-  let topFilesData: Promise<Record<string, number>>;
-  let requestToken = 0;
-  let issuedRequests = 0;
+  let selectedRange = $state<DateRange>(
+    (saved && parseRange(saved.from, saved.to)) ?? defaultRange()
+  );
+  let selectedWorkspaces = $state<Set<string> | undefined>(
+    saved && Array.isArray(saved.workspaces)
+      ? new Set(saved.workspaces)
+      : undefined
+  );
+  let refreshToken = $state(0);
+  let width = $state(0);
 
-  $: if (selectedRange && selectedWorkspaces) {
-    requestToken = ++issuedRequests;
-    const from = selectedRange.from.toDate();
-    const to = selectedRange.to.toDate();
+  let summaryData = $state<Promise<SummaryData> | undefined>(undefined);
+  let topFilesData = $state<Promise<Record<string, number>> | undefined>(
+    undefined
+  );
+
+  $effect(() => {
+    void refreshToken;
+    if (selectedWorkspaces === undefined) return;
+
+    const from = selectedRange.from;
+    const to = selectedRange.to;
     const workspaces = Array.from(selectedWorkspaces);
     topFilesData = getTopFiles(from, to, workspaces, 5);
     summaryData = getSummary(from, to, workspaces);
-  }
+  });
 
-  const refresh = () => {
-    if (selectedWorkspaces === undefined) return;
-    selectedWorkspaces = new Set(selectedWorkspaces);
-  };
-
-  let width = 0;
+  $effect(() => {
+    saveState({
+      from: selectedRange.from.toISOString(),
+      to: selectedRange.to.toISOString(),
+      workspaces:
+        selectedWorkspaces === undefined
+          ? undefined
+          : Array.from(selectedWorkspaces),
+    });
+  });
 </script>
 
 <h1>Timey-wimey data!</h1>
 <main>
   <div style:grid-area="summary">
-    <Summary {summaryData} {topFilesData} {requestToken} />
+    <Summary {summaryData} {topFilesData} />
   </div>
 
   <div style:grid-area="graph" bind:clientWidth={width}>
@@ -45,12 +67,33 @@
     <Sidebar
       bind:selectedWorkspaces
       bind:selectedRange
-      on:changed={refresh}
+      onChanged={() => (refreshToken += 1)}
     />
   </div>
 </main>
 
 <style>
+  :global(body) {
+    background-color: var(--vscode-editor-background);
+    color: var(--vscode-foreground);
+  }
+
+  :global(button) {
+    color: var(--vscode-button-foreground);
+    background-color: var(--vscode-button-background);
+    border: 1px solid var(--vscode-button-border, transparent);
+  }
+
+  :global(button:hover) {
+    background-color: var(--vscode-button-hoverBackground);
+  }
+
+  :global(input) {
+    color: var(--vscode-input-foreground);
+    background-color: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  }
+
   main {
     display: grid;
     grid-template-columns: 3fr 1fr;
