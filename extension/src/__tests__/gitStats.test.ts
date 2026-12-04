@@ -9,6 +9,7 @@ import {
   defaultGitRunner,
   parseCommitLog,
   resolveNextOwnCommit,
+  tagStats,
   UNKNOWN_COMMIT_LABEL,
 } from "../ui/gitStats";
 import type { GitAuthor } from "../ui/gitStats";
@@ -40,12 +41,14 @@ function row({
   date,
   hash = null,
   branch = null,
+  tag = null,
   workspace = "/repo",
   interval = 5,
 }: {
   date: number;
   hash?: string | null;
   branch?: string | null;
+  tag?: string | null;
   workspace?: string | null;
   interval?: number;
 }): DBRowSelect {
@@ -60,6 +63,7 @@ function row({
     current_file: null,
     last_commit_hash: hash,
     branch,
+    tag,
   };
 }
 
@@ -170,6 +174,24 @@ describe("branchStats", () => {
       { label: "main", minutes: 10 },
       { label: "feature", minutes: 5 },
       { label: "no branch", minutes: 5 },
+    ]);
+  });
+});
+
+describe("tagStats", () => {
+  it("groups rows by tag, buckets missing tags and unions overlapping spans", () => {
+    const stats = tagStats([
+      row({ date: 1000, tag: "meeting" }),
+      row({ date: 1000, tag: "meeting" }),
+      row({ date: 1000, tag: "review" }),
+      row({ date: 2000, tag: "meeting" }),
+      row({ date: 3000, tag: null }),
+    ]);
+
+    expect(stats).toEqual([
+      { label: "meeting", minutes: 10 },
+      { label: "review", minutes: 5 },
+      { label: "no tag", minutes: 5 },
     ]);
   });
 });

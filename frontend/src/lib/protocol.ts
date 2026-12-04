@@ -30,6 +30,7 @@ export type Query =
   | { type: "summary"; from: Date; to: Date; workspaces: string[] }
   | { type: "branchStats"; from: Date; to: Date; workspaces: string[] }
   | { type: "commitStats"; from: Date; to: Date; workspaces: string[] }
+  | { type: "tagStats"; from: Date; to: Date; workspaces: string[] }
   | { type: "workspaces" }
   | { type: "histogram"; from: Date; to: Date; workspaces: string[] }
   | { type: "openInsert"; workspace: string | undefined }

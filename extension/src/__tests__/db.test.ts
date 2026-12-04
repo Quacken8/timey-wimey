@@ -38,7 +38,7 @@ function entriesFor(value: string | undefined, date: number): CheckerOutput[] {
     { key: "current_file", value },
     { key: "last_commit_hash", value },
     { key: "branch", value },
-    { key: "custom", value: value ?? null },
+    { key: "tag", value },
   ];
 }
 
@@ -155,8 +155,26 @@ test("hostile text values survive insertion and readback", async () => {
       current_file: value,
       last_commit_hash: value,
       branch: value,
+      tag: value,
     });
   }
+});
+
+test("tag round-trips and defaults to NULL", async () => {
+  const db = new DB(temporaryDatabasePath(), migrationsFolder);
+  await insertValue(db, "meeting", baseTimestamp);
+  const untagged = entriesFor("plain", baseTimestamp + 1).filter(
+    (entry) => entry.key !== "tag"
+  );
+  await db.insert(untagged.map((entry) => Promise.resolve(entry)));
+
+  const rows = await db.getRows(
+    dayjs.unix(baseTimestamp),
+    dayjs.unix(baseTimestamp + 10)
+  );
+  rows.sort((a, b) => a.date.getTime() - b.date.getTime());
+
+  expect(rows.map((row) => row.tag)).toEqual(["meeting", null]);
 });
 
 test("NULL workspace is visible, countable and deletable", async () => {
@@ -253,6 +271,7 @@ test("synchronous insert writes a complete row", async () => {
     current_file: "sync",
     last_commit_hash: "sync",
     branch: "sync",
+    tag: "sync",
   });
 });
 
@@ -282,6 +301,7 @@ test("migration tolerates an existing populated database", async () => {
     "custom",
     "focused_seconds",
     "branch",
+    "tag",
   ]);
 
   const reopened = new DB(databasePath, migrationsFolder);
@@ -302,7 +322,7 @@ test("migration tolerates an existing populated database", async () => {
       .map((row) => row.focused_seconds)
   ).toEqual([30]);
   expect(tableNames(databasePath)).toEqual(["__drizzle_migrations", "entries"]);
-  expect(migrationCount(databasePath)).toBe(3);
+  expect(migrationCount(databasePath)).toBe(4);
 });
 
 test("migration creates the table on an empty database", async () => {
@@ -317,7 +337,7 @@ test("migration creates the table on an empty database", async () => {
     1
   );
   expect(tableNames(databasePath)).toEqual(["__drizzle_migrations", "entries"]);
-  expect(migrationCount(databasePath)).toBe(3);
+  expect(migrationCount(databasePath)).toBe(4);
   expect(columnsOfEntries(databasePath)).toEqual([
     { name: "id", type: "INTEGER", notNull: 1, primaryKey: 1 },
     { name: "date", type: "INTEGER", notNull: 1, primaryKey: 0 },
@@ -329,5 +349,6 @@ test("migration creates the table on an empty database", async () => {
     { name: "last_commit_hash", type: "TEXT", notNull: 0, primaryKey: 0 },
     { name: "focused_seconds", type: "REAL", notNull: 1, primaryKey: 0 },
     { name: "branch", type: "TEXT", notNull: 0, primaryKey: 0 },
+    { name: "tag", type: "TEXT", notNull: 0, primaryKey: 0 },
   ]);
 });

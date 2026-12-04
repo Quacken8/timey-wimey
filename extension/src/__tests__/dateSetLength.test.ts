@@ -26,6 +26,7 @@ function rowFromInterval(
     current_file: null,
     last_commit_hash: null,
     branch: null,
+    tag: null,
   };
 }
 

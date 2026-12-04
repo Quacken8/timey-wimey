@@ -7,6 +7,7 @@ const execFileAsync = promisify(execFile);
 
 export const UNKNOWN_COMMIT_LABEL = "uncommitted or unknown";
 export const NO_BRANCH_LABEL = "no branch";
+export const NO_TAG_LABEL = "no tag";
 
 export type StatsEntry = {
   label: string;
@@ -136,6 +137,10 @@ function statsBy(
 
 export function branchStats(rows: DBRowSelect[]): StatsEntry[] {
   return statsBy(rows, (row) => row.branch ?? NO_BRANCH_LABEL);
+}
+
+export function tagStats(rows: DBRowSelect[]): StatsEntry[] {
+  return statsBy(rows, (row) => row.tag ?? NO_TAG_LABEL);
 }
 
 async function readAuthor(
