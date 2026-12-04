@@ -4,6 +4,7 @@ import type {
   InsertResult,
   Query,
   RemoveResult,
+  StatsData,
   SummaryData,
 } from "./protocol";
 
@@ -87,6 +88,22 @@ export function getSummary(
   workspaces: string[]
 ): Promise<SummaryData> {
   return request({ type: "summary", from, to, workspaces });
+}
+
+export function getBranchStats(
+  from: Date,
+  to: Date,
+  workspaces: string[]
+): Promise<StatsData> {
+  return request({ type: "branchStats", from, to, workspaces });
+}
+
+export function getCommitStats(
+  from: Date,
+  to: Date,
+  workspaces: string[]
+): Promise<StatsData> {
+  return request({ type: "commitStats", from, to, workspaces });
 }
 
 export function getWorkspaces(): Promise<string[]> {

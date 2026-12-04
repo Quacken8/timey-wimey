@@ -25,6 +25,7 @@ function rowFromInterval(
     workspace,
     current_file: null,
     last_commit_hash: null,
+    branch: null,
   };
 }
 

@@ -3,6 +3,8 @@
   import Sidebar from "./lib/Sidebar.svelte";
   import Graph from "./lib/Graph.svelte";
   import {
+    getBranchStats,
+    getCommitStats,
     getSavedState,
     getSummary,
     getTopFiles,
@@ -10,7 +12,7 @@
   } from "./lib/backendAsker";
   import { defaultRange, parseRange } from "./lib/dateRange";
   import type { DateRange } from "./lib/dateRange";
-  import type { SummaryData } from "./lib/protocol";
+  import type { StatsData, SummaryData } from "./lib/protocol";
 
   const saved = getSavedState();
 
@@ -29,6 +31,8 @@
   let topFilesData = $state<Promise<Record<string, number>> | undefined>(
     undefined
   );
+  let branchData = $state<Promise<StatsData> | undefined>(undefined);
+  let commitData = $state<Promise<StatsData> | undefined>(undefined);
 
   $effect(() => {
     void refreshToken;
@@ -39,6 +43,8 @@
     const workspaces = Array.from(selectedWorkspaces);
     topFilesData = getTopFiles(from, to, workspaces, 5);
     summaryData = getSummary(from, to, workspaces);
+    branchData = getBranchStats(from, to, workspaces);
+    commitData = getCommitStats(from, to, workspaces);
   });
 
   $effect(() => {
@@ -56,7 +62,7 @@
 <h1>Timey-wimey data!</h1>
 <main>
   <div style:grid-area="summary">
-    <Summary {summaryData} {topFilesData} />
+    <Summary {summaryData} {topFilesData} {branchData} {commitData} />
   </div>
 
   <div style:grid-area="graph" bind:clientWidth={width}>

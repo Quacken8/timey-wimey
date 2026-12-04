@@ -8,6 +8,11 @@ export type HistogramData = {
   label: string;
 }[];
 
+export type StatsData = {
+  label: string;
+  minutes: number;
+}[];
+
 export type InsertResult = { status: "inserted" } | { status: "cancelled" };
 
 export type RemoveResult =
@@ -23,6 +28,8 @@ export type Query =
       number: number;
     }
   | { type: "summary"; from: Date; to: Date; workspaces: string[] }
+  | { type: "branchStats"; from: Date; to: Date; workspaces: string[] }
+  | { type: "commitStats"; from: Date; to: Date; workspaces: string[] }
   | { type: "workspaces" }
   | { type: "histogram"; from: Date; to: Date; workspaces: string[] }
   | { type: "openInsert"; workspace: string | undefined }

@@ -3,7 +3,19 @@ import * as vscode from "vscode";
 import { subscribe } from "./utils";
 import dayjs from "dayjs";
 import { gitlogPromise } from "gitlog";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { FocusTransition, focusStateAt, focusedSecondsBetween } from "./focus";
+
+const execFileAsync = promisify(execFile);
+
+const gitOutput = async (args: string[]): Promise<string> => {
+  const { stdout } = await execFileAsync("git", args, {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  return stdout.trim();
+};
 
 /** Checks current time */
 export const timeChecherSetup: CheckerSetuper = () => {
@@ -147,6 +159,55 @@ export const lastCommitCheckerSetup: CheckerSetuper = () => {
   };
 };
 
+/** Checks the checked out branch of the workspace worked in during the span */
+export const branchCheckerSetup: CheckerSetuper = (context) => {
+  let workspaceWhenLastWorked: string | undefined;
+  subscribe(
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.contentChanges.length === 0) return;
+      workspaceWhenLastWorked =
+        vscode.workspace.getWorkspaceFolder(event.document.uri)?.uri.fsPath ??
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    }),
+    context
+  );
+  return async () => {
+    const workspace =
+      workspaceWhenLastWorked ??
+      vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    workspaceWhenLastWorked = undefined;
+    let branch: string | undefined;
+    if (workspace !== undefined) {
+      try {
+        const abbreviated = await gitOutput([
+          "-C",
+          workspace,
+          "rev-parse",
+          "--abbrev-ref",
+          "HEAD",
+        ]);
+        if (abbreviated === "HEAD") {
+          branch = await gitOutput([
+            "-C",
+            workspace,
+            "rev-parse",
+            "--short",
+            "HEAD",
+          ]).catch(() => "detached");
+        } else {
+          branch = abbreviated === "" ? undefined : abbreviated;
+        }
+      } catch {
+        branch = undefined;
+      }
+    }
+    return {
+      key: "branch",
+      value: branch,
+    };
+  };
+};
+
 export const defaultCheckers: CheckerSetuper[] = [
   timeChecherSetup,
   windowsFocusedCheckerSetup,
@@ -154,4 +215,5 @@ export const defaultCheckers: CheckerSetuper[] = [
   workspaceCheckerSetup,
   openFileCheckerSetup,
   lastCommitCheckerSetup,
+  branchCheckerSetup,
 ];

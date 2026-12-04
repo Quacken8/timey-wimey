@@ -15,6 +15,13 @@
       "when": 1796400759473,
       "tag": "0001_broad_lila_cheney",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796403829531,
+      "tag": "0002_nervous_phantom_reporter",
+      "breakpoints": true
     }
   ]
 }

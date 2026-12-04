@@ -12,6 +12,7 @@ export const entries = sqliteTable("entries", {
   workspace: text("workspace"),
   current_file: text("current_file"),
   last_commit_hash: text("last_commit_hash"),
+  branch: text("branch"),
 });
 
 export type DBRowInsert = typeof entries.$inferInsert;
@@ -26,6 +27,7 @@ export type DBRowSelect = {
   workspace: string | null;
   current_file: string | null;
   last_commit_hash: string | null;
+  branch: string | null;
 };
 
 const requiredKeys: CheckerOutput["key"][] = [
@@ -45,6 +47,7 @@ export function parseForDB(row: CheckerOutput[]): DBRowInsert {
     workspace: null,
     current_file: null,
     last_commit_hash: null,
+    branch: null,
   };
 
   for (const entry of row) {
@@ -60,6 +63,9 @@ export function parseForDB(row: CheckerOutput[]): DBRowInsert {
       })
       .with({ key: "last_commit_hash" }, (e) => {
         parsedRow.last_commit_hash = e.value ?? null;
+      })
+      .with({ key: "branch" }, (e) => {
+        parsedRow.branch = e.value ?? null;
       })
       .with({ key: "working" }, (e) => {
         parsedRow.working = e.value;
