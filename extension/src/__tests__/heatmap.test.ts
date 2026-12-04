@@ -58,8 +58,8 @@ describe("heatmapGrid", () => {
   it("accepts unpadded day labels and ignores unparseable ones", () => {
     const grid = heatmapGrid(
       [
-        { workingHours: 1, label: "1." },
-        { workingHours: 5, label: "Nov" },
+        { workingHours: 1, focusedHours: 1, label: "1." },
+        { workingHours: 5, focusedHours: 5, label: "Nov" },
       ],
       december
     );
