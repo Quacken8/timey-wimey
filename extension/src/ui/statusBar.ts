@@ -78,25 +78,14 @@ export function formatBreakdown(breakdown: WorkspaceBreakdown): string {
   return `${header}\n\n${lines.join("\n")}`;
 }
 
-const guardTextWrites = (
-  item: vscode.StatusBarItem
-): vscode.StatusBarItem =>
-  new Proxy(item, {
-    set(target, property, value) {
-      if (property === "text" && target.text === value) {
-        return true;
-      }
-      return Reflect.set(target, property, value);
-    },
-  });
-
 export const subscribeStatusBar = async (
   updater: StatusBarUpdater,
   context: vscode.ExtensionContext
 ) => {
   const db = await getDB(context);
-  const statusBarItem = guardTextWrites(
-    vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100)
+  const statusBarItem = vscode.window.createStatusBarItem(
+    vscode.StatusBarAlignment.Right,
+    100
   );
   statusBarItem.name = "Timey Wimey";
   statusBarItem.command = "timeyWimey.showStats";

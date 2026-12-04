@@ -331,10 +331,13 @@ export class StatusBarUpdater {
     }
 
     const updateText = async () => {
-      if (this.statusBarItem)
-        this.statusBarItem.text = `${await (
-          this.getTodaysWorkFromDB ?? (() => "getTodaysWorkFromDB undefined!")
-        )()}`;
+      if (this.statusBarItem === undefined) return;
+      const text = await (
+        this.getTodaysWorkFromDB ?? (() => "getTodaysWorkFromDB undefined!")
+      )();
+      if (this.statusBarItem.text !== text) {
+        this.statusBarItem.text = text;
+      }
     };
 
     this.timer = new Timer({
