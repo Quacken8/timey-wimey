@@ -119,6 +119,13 @@ export function getWorkspaces(): Promise<WorkspaceList> {
   return request({ type: "workspaces" });
 }
 
+export function getWorkspaceTotals(
+  from: Date,
+  to: Date
+): Promise<StatsData> {
+  return request({ type: "workspaceTotals", from, to });
+}
+
 export function getHistogramData(
   from: Date,
   to: Date,

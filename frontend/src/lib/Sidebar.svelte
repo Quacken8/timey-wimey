@@ -1,6 +1,6 @@
 <script lang="ts">
   import WorkspaceSelector from "./WorkspaceSelector.svelte";
-  import DateSelector from "./DateSelector.svelte";
+  import Stepper from "./Stepper.svelte";
   import EntryEditor from "./EntryEditor.svelte";
   import type { DateRange } from "./dateRange";
 
@@ -22,7 +22,7 @@
 </script>
 
 <div class="sidebar">
-  <DateSelector bind:selectedRange />
+  <Stepper bind:selectedRange />
   <EntryEditor workspace={firstWorkspace} {onChanged} />
-  <WorkspaceSelector bind:selectedWorkspaces />
+  <WorkspaceSelector bind:selectedWorkspaces {selectedRange} />
 </div>

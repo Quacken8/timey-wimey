@@ -7,6 +7,7 @@ import { getMostUsedFiles, summarize } from "./parseForUI";
 import type { SummaryData } from "./parseForUI";
 import { branchStats, commitStats, tagStats } from "./gitStats";
 import type { StatsEntry } from "./gitStats";
+import { workspaceStats } from "./workspaceStats";
 import { binForHistogram } from "./histogramBinner";
 import type { HistogramData } from "./histogramBinner";
 import type { CheckerOutput } from "../types";
@@ -133,6 +134,13 @@ export type TagStatsQuery = {
   workspaces: string[];
 };
 
+export type WorkspaceTotalsQuery = {
+  type: "workspaceTotals";
+  address: number;
+  from: Date;
+  to: Date;
+};
+
 export type HistogramQuery = {
   type: "histogram";
   address: number;
@@ -170,6 +178,7 @@ export type Query =
   | BranchStatsQuery
   | CommitStatsQuery
   | TagStatsQuery
+  | WorkspaceTotalsQuery
   | FileSelectQuery
   | FolderSelectQuery
   | HistogramQuery
@@ -267,6 +276,13 @@ export function registerApiReplies(
           reply(tagStats(rows));
           break;
         }
+        case "workspaceTotals":
+          reply(
+            workspaceStats(
+              await db.getRows(dayjs(message.from), dayjs(message.to))
+            )
+          );
+          break;
         case "histogram": {
           const from = dayjs(message.from);
           const to = dayjs(message.to);

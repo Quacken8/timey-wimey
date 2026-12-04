@@ -28,6 +28,10 @@
   let refreshToken = $state(0);
   let width = $state(0);
 
+  const noWorkspaces = $derived(
+    selectedWorkspaces !== undefined && selectedWorkspaces.size === 0
+  );
+
   let summaryData = $state<Promise<SummaryData> | undefined>(undefined);
   let topFilesData = $state<Promise<Record<string, number>> | undefined>(
     undefined
@@ -39,6 +43,7 @@
   $effect(() => {
     void refreshToken;
     if (selectedWorkspaces === undefined) return;
+    if (selectedWorkspaces.size === 0) return;
 
     const from = selectedRange.from;
     const to = selectedRange.to;
@@ -64,13 +69,23 @@
 
 <h1>Timey-wimey data!</h1>
 <main>
-  <div style:grid-area="summary">
-    <Summary {summaryData} {topFilesData} {branchData} {commitData} {tagData} />
-  </div>
+  {#if noWorkspaces}
+    <p style:grid-area="summary">No workspaces selected</p>
+  {:else}
+    <div style:grid-area="summary">
+      <Summary
+        {summaryData}
+        {topFilesData}
+        {branchData}
+        {commitData}
+        {tagData}
+      />
+    </div>
 
-  <div style:grid-area="graph" bind:clientWidth={width}>
-    <Graph {selectedRange} {selectedWorkspaces} {width} />
-  </div>
+    <div style:grid-area="graph" bind:clientWidth={width}>
+      <Graph {selectedRange} {selectedWorkspaces} {width} />
+    </div>
+  {/if}
 
   <div style:grid-area="sidebar">
     <Sidebar
