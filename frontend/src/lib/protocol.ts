@@ -5,6 +5,7 @@ export type SummaryData = {
 
 export type HistogramData = {
   workingHours: number;
+  focusedHours: number;
   label: string;
 }[];
 
@@ -36,6 +37,7 @@ export type Query =
   | { type: "branchStats"; from: Date; to: Date; workspaces: string[] }
   | { type: "commitStats"; from: Date; to: Date; workspaces: string[] }
   | { type: "tagStats"; from: Date; to: Date; workspaces: string[] }
+  | { type: "workspaceTotals"; from: Date; to: Date }
   | { type: "workspaces" }
   | { type: "histogram"; from: Date; to: Date; workspaces: string[] }
   | { type: "openInsert"; workspace: string | undefined }

@@ -65,11 +65,12 @@
 <style>
   div {
     display: flex;
-    flex-direction: row;
-    justify-content: space-between;
+    flex-direction: column;
+    gap: 0.4em;
   }
   button {
-    flex-shrink: 1;
+    width: 100%;
+    text-align: left;
   }
   .notice {
     margin: 0.25em 0 0;

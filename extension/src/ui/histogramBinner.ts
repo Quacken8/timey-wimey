@@ -1,9 +1,13 @@
 import type { DBRowSelect } from "../db/schema";
 export type HistogramData = {
   workingHours: number;
+  focusedHours: number;
   label: string;
 }[];
 import dayjs from "dayjs";
+import weekOfYear from "dayjs/plugin/weekOfYear";
+
+dayjs.extend(weekOfYear);
 
 export function binForHistogram(
   data: DBRowSelect[],
@@ -41,6 +45,7 @@ export function binForHistogram(
       currDay = currDay.add(1, period);
       bins.push({
         workingHours: 0,
+        focusedHours: 0,
         label: formatWithAccuracy(currDay, period),
       });
     }
@@ -48,8 +53,8 @@ export function binForHistogram(
     if (lastBin === undefined) {
       continue;
     }
-    lastBin.workingHours +=
-      (+(row.working || row.window_focused) * row.interval_minutes) / 60;
+    lastBin.workingHours += (+row.working * row.interval_minutes) / 60;
+    lastBin.focusedHours += (+row.window_focused * row.interval_minutes) / 60;
   }
 
   return bins;
@@ -58,13 +63,18 @@ export function binForHistogram(
 export function getPeriodOfRange(from: dayjs.Dayjs, to: dayjs.Dayjs): Period {
   const shortWindow = 1.5;
   for (const era of periodsFromLargest) {
-    if (to.diff(from, era) > shortWindow) return era;
+    const length =
+      era === "weeks"
+        ? to.diff(from, "days", true) / 7
+        : to.diff(from, era);
+    if (length > shortWindow) return era;
   }
   return periodsFromLargest.at(-1)!;
 }
 const periodsFromLargest = <const>[
   "years",
   "months",
+  "weeks",
   "days",
   "hours",
   "minutes",
@@ -75,6 +85,7 @@ export type Period = (typeof periodsFromLargest)[number];
 const formattingStrings: FormattingStrings = {
   years: ["YYYY", undefined],
   months: ["MMM", "YYYY"],
+  weeks: ["w", "YYYY"],
   days: ["DD.M.", "YYYY"],
   hours: ["HH:mm", "MMM D YYYY"],
   minutes: ["HH:mm", "MMM D YYYY"],
@@ -94,6 +105,10 @@ function formatWithAccuracy(
   accuracy: Period
 ): string {
   date = dayjs(date);
+
+  if (accuracy === "weeks") {
+    return `${formattingStrings.weeks[0]}${String(date.week()).padStart(2, "0")}`;
+  }
 
   return date.format(formattingStrings[accuracy][0]);
 }

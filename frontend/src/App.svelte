@@ -26,7 +26,10 @@
       : undefined
   );
   let refreshToken = $state(0);
-  let width = $state(0);
+
+  const noWorkspaces = $derived(
+    selectedWorkspaces !== undefined && selectedWorkspaces.size === 0
+  );
 
   let summaryData = $state<Promise<SummaryData> | undefined>(undefined);
   let topFilesData = $state<Promise<Record<string, number>> | undefined>(
@@ -39,6 +42,7 @@
   $effect(() => {
     void refreshToken;
     if (selectedWorkspaces === undefined) return;
+    if (selectedWorkspaces.size === 0) return;
 
     const from = selectedRange.from;
     const to = selectedRange.to;
@@ -62,23 +66,32 @@
   });
 </script>
 
-<h1>Timey-wimey data!</h1>
 <main>
-  <div style:grid-area="summary">
-    <Summary {summaryData} {topFilesData} {branchData} {commitData} {tagData} />
-  </div>
+  {#if noWorkspaces}
+    <div class="content">
+      <p class="empty">No workspaces selected</p>
+    </div>
+  {:else}
+    <div class="content">
+      <Summary
+        {summaryData}
+        {topFilesData}
+        {branchData}
+        {commitData}
+        {tagData}
+      >
+        <Graph {selectedRange} {selectedWorkspaces} />
+      </Summary>
+    </div>
+  {/if}
 
-  <div style:grid-area="graph" bind:clientWidth={width}>
-    <Graph {selectedRange} {selectedWorkspaces} {width} />
-  </div>
-
-  <div style:grid-area="sidebar">
+  <aside class="sidebar-pane">
     <Sidebar
       bind:selectedWorkspaces
       bind:selectedRange
       onChanged={() => (refreshToken += 1)}
     />
-  </div>
+  </aside>
 </main>
 
 <style>
@@ -103,12 +116,67 @@
     border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
   }
 
+  :global(h2),
+  :global(h3),
+  :global(.section-heading) {
+    margin: 0.4em 0 0.2em;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--vscode-foreground);
+    opacity: 0.7;
+  }
+
+  :global(.stat-row) {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5em;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  :global(.stat-row .stat-label) {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :global(.stat-row .stat-leader) {
+    flex: 1 1 auto;
+    min-width: 1em;
+    align-self: center;
+    border-bottom: 1px dotted var(--vscode-panel-border);
+  }
+
+  :global(.stat-row .stat-value) {
+    flex: 0 0 auto;
+    color: var(--vscode-descriptionForeground);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
   main {
     display: grid;
-    grid-template-columns: 3fr 1fr;
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      "summary sidebar"
-      "graph sidebar";
+    grid-template-columns: minmax(0, 3fr) minmax(240px, 1fr);
+    gap: 1.5em;
+    padding: 0.5em 1em 1em;
+  }
+
+  .content {
+    min-width: 0;
+  }
+
+  .sidebar-pane {
+    min-width: 0;
+    padding-left: 1.25em;
+    border-left: 1px solid var(--vscode-panel-border);
+  }
+
+  .empty {
+    color: var(--vscode-descriptionForeground);
   }
 </style>
