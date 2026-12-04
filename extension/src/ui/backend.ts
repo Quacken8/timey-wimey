@@ -5,6 +5,8 @@ import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import { getMostUsedFiles, summarize } from "./parseForUI";
 import type { SummaryData } from "./parseForUI";
+import { branchStats, commitStats } from "./gitStats";
+import type { StatsEntry } from "./gitStats";
 import { binForHistogram } from "./histogramBinner";
 import type { HistogramData } from "./histogramBinner";
 import type { CheckerOutput } from "../types";
@@ -29,6 +31,11 @@ export type SummaryAnswer = {
 export type TopFilesAnswer = {
   address: number;
   content: Record<string, number>;
+};
+
+export type StatsAnswer = {
+  address: number;
+  content: StatsEntry[];
 };
 
 export type FileSelectAnswer = {
@@ -97,6 +104,22 @@ export type TopFilesQuery = {
   number: number;
 };
 
+export type BranchStatsQuery = {
+  type: "branchStats";
+  address: number;
+  from: Date;
+  to: Date;
+  workspaces: string[];
+};
+
+export type CommitStatsQuery = {
+  type: "commitStats";
+  address: number;
+  from: Date;
+  to: Date;
+  workspaces: string[];
+};
+
 export type HistogramQuery = {
   type: "histogram";
   address: number;
@@ -131,6 +154,8 @@ export type Query =
   | WorkspacesQuery
   | SummaryQuery
   | TopFilesQuery
+  | BranchStatsQuery
+  | CommitStatsQuery
   | FileSelectQuery
   | FolderSelectQuery
   | HistogramQuery
@@ -142,6 +167,7 @@ export type Answer =
   | WorkspacesAnswer
   | SummaryAnswer
   | TopFilesAnswer
+  | StatsAnswer
   | FileSelectAnswer
   | FolderSelectAnswer
   | HistogramAnswer
@@ -198,6 +224,24 @@ export function registerApiReplies(
             message.workspaces
           );
           reply(getMostUsedFiles(rows, message.number));
+          break;
+        }
+        case "branchStats": {
+          const rows = await db.getRows(
+            dayjs(message.from),
+            dayjs(message.to),
+            message.workspaces
+          );
+          reply(branchStats(rows));
+          break;
+        }
+        case "commitStats": {
+          const rows = await db.getRows(
+            dayjs(message.from),
+            dayjs(message.to),
+            message.workspaces
+          );
+          reply(await commitStats(rows));
           break;
         }
         case "histogram": {

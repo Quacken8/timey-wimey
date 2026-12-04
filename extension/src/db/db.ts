@@ -211,7 +211,7 @@ export class DB {
     const parsed = parseForDB(row);
     this.#database
       .prepare(
-        `INSERT INTO entries (date, interval_minutes, working, window_focused, focused_seconds, workspace, current_file, last_commit_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO entries (date, interval_minutes, working, window_focused, focused_seconds, workspace, current_file, last_commit_hash, branch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         parsed.date,
@@ -221,7 +221,8 @@ export class DB {
         parsed.focused_seconds ?? 0,
         parsed.workspace ?? null,
         parsed.current_file ?? null,
-        parsed.last_commit_hash ?? null
+        parsed.last_commit_hash ?? null,
+        parsed.branch ?? null
       );
   }
 

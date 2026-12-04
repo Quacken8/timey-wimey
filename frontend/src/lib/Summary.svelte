@@ -1,17 +1,21 @@
 <script lang="ts">
-  import type { SummaryData } from "./protocol";
+  import type { StatsData, SummaryData } from "./protocol";
 
   let {
     summaryData,
     topFilesData,
+    branchData,
+    commitData,
   }: {
     summaryData?: Promise<SummaryData>;
     topFilesData?: Promise<Record<string, number>>;
+    branchData?: Promise<StatsData>;
+    commitData?: Promise<StatsData>;
   } = $props();
 
   const data = $derived(
-    summaryData && topFilesData
-      ? Promise.all([summaryData, topFilesData])
+    summaryData && topFilesData && branchData && commitData
+      ? Promise.all([summaryData, topFilesData, branchData, commitData])
       : undefined
   );
 
@@ -22,10 +26,24 @@
 </script>
 
 {#if data}
-  {#await data then [summary, topFiles]}
+  {#await data then [summary, topFiles, branches, commits]}
     <h2>Summary</h2>
     <div>Time spent working: {toHoursMinutes(summary.focusedMinutes)}</div>
     <div>Time spent writing: {toHoursMinutes(summary.workingMinutes)}</div>
+
+    <h2>By branch</h2>
+    <ul>
+      {#each branches as branch}
+        <li>{branch.label} ..... {toHoursMinutes(branch.minutes)}</li>
+      {/each}
+    </ul>
+
+    <h2>By next commit</h2>
+    <ul>
+      {#each commits as commit}
+        <li>{commit.label} ..... {toHoursMinutes(commit.minutes)}</li>
+      {/each}
+    </ul>
 
     <h2>Top files</h2>
     <ul>

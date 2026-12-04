@@ -24,6 +24,7 @@ export function binForHistogram(
       working: false,
       id: 0,
       last_commit_hash: null,
+      branch: null,
       window_focused: false,
       focused_seconds: 0,
       date: to.toDate(),

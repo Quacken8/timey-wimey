@@ -37,6 +37,7 @@ function entriesFor(value: string | undefined, date: number): CheckerOutput[] {
     { key: "workspace", value },
     { key: "current_file", value },
     { key: "last_commit_hash", value },
+    { key: "branch", value },
     { key: "custom", value: value ?? null },
   ];
 }
@@ -153,6 +154,7 @@ test("hostile text values survive insertion and readback", async () => {
       workspace: value,
       current_file: value,
       last_commit_hash: value,
+      branch: value,
     });
   }
 });
@@ -250,6 +252,7 @@ test("synchronous insert writes a complete row", async () => {
     workspace: "sync",
     current_file: "sync",
     last_commit_hash: "sync",
+    branch: "sync",
   });
 });
 
@@ -278,6 +281,7 @@ test("migration tolerates an existing populated database", async () => {
     "last_commit_hash",
     "custom",
     "focused_seconds",
+    "branch",
   ]);
 
   const reopened = new DB(databasePath, migrationsFolder);
@@ -298,7 +302,7 @@ test("migration tolerates an existing populated database", async () => {
       .map((row) => row.focused_seconds)
   ).toEqual([30]);
   expect(tableNames(databasePath)).toEqual(["__drizzle_migrations", "entries"]);
-  expect(migrationCount(databasePath)).toBe(2);
+  expect(migrationCount(databasePath)).toBe(3);
 });
 
 test("migration creates the table on an empty database", async () => {
@@ -313,7 +317,7 @@ test("migration creates the table on an empty database", async () => {
     1
   );
   expect(tableNames(databasePath)).toEqual(["__drizzle_migrations", "entries"]);
-  expect(migrationCount(databasePath)).toBe(2);
+  expect(migrationCount(databasePath)).toBe(3);
   expect(columnsOfEntries(databasePath)).toEqual([
     { name: "id", type: "INTEGER", notNull: 1, primaryKey: 1 },
     { name: "date", type: "INTEGER", notNull: 1, primaryKey: 0 },
@@ -324,5 +328,6 @@ test("migration creates the table on an empty database", async () => {
     { name: "current_file", type: "TEXT", notNull: 0, primaryKey: 0 },
     { name: "last_commit_hash", type: "TEXT", notNull: 0, primaryKey: 0 },
     { name: "focused_seconds", type: "REAL", notNull: 1, primaryKey: 0 },
+    { name: "branch", type: "TEXT", notNull: 0, primaryKey: 0 },
   ]);
 });

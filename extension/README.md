@@ -36,3 +36,6 @@ The database is a SQLite file in the extension's global storage folder with this
   | 'workspace'| text| |
   | 'current_file' | text| |
   | 'last_commit_hash'| text| |
+  | 'branch'| text| |
+
+Every saved row records the checked out branch of the workspace it belongs to (detached checkouts store the short commit hash instead); rows from before the branch column existed, or from non-git workspaces, have no branch. The statistics view groups tracked time by branch, and separately by the next commit authored by you after the HEAD recorded for each row, so a feature or fix shows up under its eventual commit even while it is still uncommitted. Rows with no recorded commit hash, and rows whose recorded commit can no longer be found in the repository history, are listed under `uncommitted or unknown`.

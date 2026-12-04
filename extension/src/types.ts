@@ -19,6 +19,7 @@ export type CheckerOutput =
   | WorkspaceEntry
   | OpenFileEntry
   | LastCommitEntry
+  | BranchEntry
   | CustomEntry;
 
 export type FlushSpan = { start: number; end: number };
@@ -68,6 +69,11 @@ export type OpenFileEntry = {
 
 export type LastCommitEntry = {
   key: "last_commit_hash";
+  value: string | undefined;
+};
+
+export type BranchEntry = {
+  key: "branch";
   value: string | undefined;
 };
 
