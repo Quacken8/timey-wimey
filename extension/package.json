@@ -37,6 +37,10 @@
       {
         "command": "timeyWimey.showStats",
         "title": "Timey Wimey: Show interactive statistics of your work"
+      },
+      {
+        "command": "timeyWimey.tagSession",
+        "title": "Timey Wimey: Tag current session"
       }
     ],
     "configuration": {

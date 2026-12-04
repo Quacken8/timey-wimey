@@ -5,11 +5,12 @@ import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import { getMostUsedFiles, summarize } from "./parseForUI";
 import type { SummaryData } from "./parseForUI";
-import { branchStats, commitStats } from "./gitStats";
+import { branchStats, commitStats, tagStats } from "./gitStats";
 import type { StatsEntry } from "./gitStats";
 import { binForHistogram } from "./histogramBinner";
 import type { HistogramData } from "./histogramBinner";
 import type { CheckerOutput } from "../types";
+import { MAX_TAG_LENGTH } from "../sessionTag";
 
 dayjs.extend(customParseFormat);
 
@@ -120,6 +121,14 @@ export type CommitStatsQuery = {
   workspaces: string[];
 };
 
+export type TagStatsQuery = {
+  type: "tagStats";
+  address: number;
+  from: Date;
+  to: Date;
+  workspaces: string[];
+};
+
 export type HistogramQuery = {
   type: "histogram";
   address: number;
@@ -156,6 +165,7 @@ export type Query =
   | TopFilesQuery
   | BranchStatsQuery
   | CommitStatsQuery
+  | TagStatsQuery
   | FileSelectQuery
   | FolderSelectQuery
   | HistogramQuery
@@ -242,6 +252,15 @@ export function registerApiReplies(
             message.workspaces
           );
           reply(await commitStats(rows));
+          break;
+        }
+        case "tagStats": {
+          const rows = await db.getRows(
+            dayjs(message.from),
+            dayjs(message.to),
+            message.workspaces
+          );
+          reply(tagStats(rows));
           break;
         }
         case "histogram": {
@@ -332,12 +351,17 @@ async function askInterval(): Promise<number | undefined> {
 
 async function askOptional(
   prompt: string,
-  placeHolder: string
+  placeHolder: string,
+  maxLength?: number
 ): Promise<string | undefined> {
   const value = await vscode.window.showInputBox({
     title: "Insert entry",
     prompt,
     placeHolder,
+    validateInput: (input) =>
+      maxLength !== undefined && input.trim().length > maxLength
+        ? `Use at most ${maxLength} characters`
+        : undefined,
   });
   const trimmed = value?.trim();
   return trimmed === undefined || trimmed === "" ? undefined : trimmed;
@@ -358,7 +382,11 @@ async function showInsertDialogs(
   }
 
   const currentFile = await askOptional("File (optional)", "path/to/file");
-  const note = await askOptional("Note (optional)", "Note");
+  const tag = await askOptional(
+    "Tag (optional)",
+    "e.g. meeting",
+    MAX_TAG_LENGTH
+  );
 
   const entries: CheckerOutput[] = [
     { key: "timestamp", value: timestamp },
@@ -372,7 +400,7 @@ async function showInsertDialogs(
     },
     { key: "current_file", value: currentFile },
     { key: "last_commit_hash", value: undefined },
-    { key: "custom", value: note ?? "" },
+    { key: "tag", value: tag },
   ];
 
   await db.insert(entries.map((entry) => Promise.resolve(entry)));

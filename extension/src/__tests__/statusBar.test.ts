@@ -23,6 +23,7 @@ function row(
     workspace,
     current_file: null,
     last_commit_hash: null,
+    tag: null,
   };
 }
 

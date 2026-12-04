@@ -3,7 +3,7 @@ import { getDB } from "./db/db";
 import { RepeatingSaver } from "./timer";
 import * as vscode from "vscode";
 import { subscribe } from "./utils";
-import { Checker } from "./types";
+import { tagChecker } from "./sessionTag";
 
 const DEFAULT_WRITE_INTERVAL_MINUTES = 5;
 const MIN_WRITE_INTERVAL_MINUTES = 1;
@@ -38,17 +38,10 @@ export function setTimerSettingsAndSubscribe(
   const rebuildCheckers = () => {
     disposeCheckers();
 
-    // FIXME implement custom checker; also do we want the user to deselect default checkers?
-    const customChecker: Checker = async () => {
-      return {
-        key: "custom",
-        value: null,
-      };
-    };
     const firstNewSubscription = context.subscriptions.length;
     repeatingSaver.checkers = [
       ...defaultCheckers.map((setup) => setup(context)),
-      customChecker,
+      tagChecker,
     ];
     checkerSubscriptions = context.subscriptions.splice(firstNewSubscription);
   };

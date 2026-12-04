@@ -106,6 +106,14 @@ export function getCommitStats(
   return request({ type: "commitStats", from, to, workspaces });
 }
 
+export function getTagStats(
+  from: Date,
+  to: Date,
+  workspaces: string[]
+): Promise<StatsData> {
+  return request({ type: "tagStats", from, to, workspaces });
+}
+
 export function getWorkspaces(): Promise<string[]> {
   return request({ type: "workspaces" });
 }

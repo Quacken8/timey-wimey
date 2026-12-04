@@ -2,13 +2,6 @@ import dayjs from "dayjs";
 import * as vscode from "vscode";
 
 export type PromiseType<T> = T extends Promise<infer U> ? U : T;
-export type JSONValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JSONValue[]
-  | { [key: string]: JSONValue };
 
 export type CheckerOutput =
   | TimeEntry
@@ -20,7 +13,7 @@ export type CheckerOutput =
   | OpenFileEntry
   | LastCommitEntry
   | BranchEntry
-  | CustomEntry;
+  | TagEntry;
 
 export type FlushSpan = { start: number; end: number };
 
@@ -77,7 +70,7 @@ export type BranchEntry = {
   value: string | undefined;
 };
 
-export type CustomEntry = {
-  key: "custom";
-  value: JSONValue;
+export type TagEntry = {
+  key: "tag";
+  value: string | undefined;
 };

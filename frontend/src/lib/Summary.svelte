@@ -6,16 +6,18 @@
     topFilesData,
     branchData,
     commitData,
+    tagData,
   }: {
     summaryData?: Promise<SummaryData>;
     topFilesData?: Promise<Record<string, number>>;
     branchData?: Promise<StatsData>;
     commitData?: Promise<StatsData>;
+    tagData?: Promise<StatsData>;
   } = $props();
 
   const data = $derived(
-    summaryData && topFilesData && branchData && commitData
-      ? Promise.all([summaryData, topFilesData, branchData, commitData])
+    summaryData && topFilesData && branchData && commitData && tagData
+      ? Promise.all([summaryData, topFilesData, branchData, commitData, tagData])
       : undefined
   );
 
@@ -26,7 +28,7 @@
 </script>
 
 {#if data}
-  {#await data then [summary, topFiles, branches, commits]}
+  {#await data then [summary, topFiles, branches, commits, tags]}
     <h2>Summary</h2>
     <div>Time spent working: {toHoursMinutes(summary.focusedMinutes)}</div>
     <div>Time spent writing: {toHoursMinutes(summary.workingMinutes)}</div>
@@ -35,6 +37,13 @@
     <ul>
       {#each branches as branch}
         <li>{branch.label} ..... {toHoursMinutes(branch.minutes)}</li>
+      {/each}
+    </ul>
+
+    <h2>By tag</h2>
+    <ul>
+      {#each tags as tag}
+        <li>{tag.label} ..... {toHoursMinutes(tag.minutes)}</li>
       {/each}
     </ul>
 
