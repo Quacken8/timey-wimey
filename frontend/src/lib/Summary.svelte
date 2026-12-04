@@ -5,26 +5,33 @@
   export let topFilesData: Promise<Record<string, number>> = new Promise(
     () => {}
   );
+  export let requestToken = 0;
 
   let summary: SummaryData;
   let topFiles: Record<string, number>;
   let error: Error | undefined;
+  let latestToken = 0;
 
-  $: if (summaryData && topFilesData)
-    Promise.all([summaryData, topFilesData])
-      .then(([summaryRes, topFilesRes]) => {
+  $: if (summaryData && topFilesData) {
+    const token = requestToken;
+    latestToken = token;
+    Promise.all([summaryData, topFilesData]).then(
+      ([summaryRes, topFilesRes]) => {
+        if (token !== latestToken) return;
         summary = summaryRes;
         topFiles = topFilesRes;
         error = undefined;
-      })
-      .catch((err) => {
+      },
+      (err) => {
+        if (token !== latestToken) return;
         error = err;
-      });
+      }
+    );
+  }
 
   function toHoursMinutes(minutes: number) {
-    const hours = Math.floor(minutes / 60);
-    const remainingMinutes = minutes % 60;
-    return `${hours}h ${remainingMinutes}m`;
+    const total = Math.round(minutes);
+    return `${Math.floor(total / 60)}h ${total % 60}m`;
   }
 </script>
 

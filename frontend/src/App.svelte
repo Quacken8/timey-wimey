@@ -11,19 +11,22 @@
 
   let summaryData: Promise<SummaryData>;
   let topFilesData: Promise<Record<string, number>>;
+  let requestToken = 0;
+  let issuedRequests = 0;
+
   $: if (selectedRange && selectedWorkspaces) {
-    topFilesData = getTopFiles(
-      selectedRange.from.toDate(),
-      selectedRange.to.toDate(),
-      Array.from(selectedWorkspaces),
-      5
-    );
-    summaryData = getSummary(
-      selectedRange.from.toDate(),
-      selectedRange.to.toDate(),
-      Array.from(selectedWorkspaces)
-    );
+    requestToken = ++issuedRequests;
+    const from = selectedRange.from.toDate();
+    const to = selectedRange.to.toDate();
+    const workspaces = Array.from(selectedWorkspaces);
+    topFilesData = getTopFiles(from, to, workspaces, 5);
+    summaryData = getSummary(from, to, workspaces);
   }
+
+  const refresh = () => {
+    if (selectedWorkspaces === undefined) return;
+    selectedWorkspaces = new Set(selectedWorkspaces);
+  };
 
   let width = 0;
 </script>
@@ -31,7 +34,7 @@
 <h1>Timey-wimey data!</h1>
 <main>
   <div style:grid-area="summary">
-    <Summary {summaryData} {topFilesData} />
+    <Summary {summaryData} {topFilesData} {requestToken} />
   </div>
 
   <div style:grid-area="graph" bind:clientWidth={width}>
@@ -39,7 +42,11 @@
   </div>
 
   <div style:grid-area="sidebar">
-    <Sidebar bind:selectedWorkspaces bind:selectedRange />
+    <Sidebar
+      bind:selectedWorkspaces
+      bind:selectedRange
+      on:changed={refresh}
+    />
   </div>
 </main>
 

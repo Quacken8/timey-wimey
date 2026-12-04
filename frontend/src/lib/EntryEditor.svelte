@@ -1,17 +1,63 @@
 <script lang="ts">
-  import InsertModal from "./InsertModal.svelte";
-  import RemoveModal from "./RemoveModal.svelte";
+  import { createEventDispatcher } from "svelte";
+  import { openInsert, openRemove } from "./backendAsker";
 
-  let openInsert: () => void;
-  let openRemove: () => void;
+  export let workspace: string | undefined = undefined;
+
+  const dispatch = createEventDispatcher<{ changed: null }>();
+
+  let notice = "";
+  let busy = false;
+
+  const insert = async () => {
+    busy = true;
+    notice = "";
+    try {
+      const result = await openInsert(workspace);
+      if (result.status === "inserted") {
+        notice = "Entry inserted.";
+        dispatch("changed", null);
+      } else {
+        notice = "Insert cancelled.";
+      }
+    } catch (err) {
+      notice = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const remove = async () => {
+    busy = true;
+    notice = "";
+    try {
+      const result = await openRemove();
+      if (result.status === "deleted") {
+        notice =
+          result.rows === undefined
+            ? "Entries deleted."
+            : `Deleted ${result.rows} ${
+                result.rows === 1 ? "entry" : "entries"
+              }.`;
+        dispatch("changed", null);
+      } else {
+        notice = "Remove cancelled.";
+      }
+    } catch (err) {
+      notice = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+    }
+  };
 </script>
 
 <div>
-  <button on:click={openInsert}> Insert an entry... </button>
-  <button on:click={openRemove}> Remove entries... </button>
+  <button on:click={insert} disabled={busy}> Insert an entry... </button>
+  <button on:click={remove} disabled={busy}> Remove entries... </button>
 </div>
-<InsertModal bind:open={openInsert} />
-<RemoveModal bind:open={openRemove} />
+{#if notice}
+  <p class="notice">{notice}</p>
+{/if}
 
 <style>
   div {
@@ -21,5 +67,10 @@
   }
   button {
     flex-shrink: 1;
+  }
+  .notice {
+    margin: 0.25em 0 0;
+    font-size: 0.9em;
+    opacity: 0.75;
   }
 </style>

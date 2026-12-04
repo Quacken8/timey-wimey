@@ -12,6 +12,6 @@
 
 <div class="sidebar">
   <DateSelector bind:selectedRange />
-  <EntryEditor />
+  <EntryEditor workspace={[...selectedWorkspaces][0]} on:changed />
   <WorkspaceSelector bind:selectedWorkspaces />
 </div>

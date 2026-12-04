@@ -1,24 +1,15 @@
 import * as vscode from "vscode";
-import { DBRowSelect } from "../db/schema";
+import type { DBRowSelect } from "../db/schema";
 import { getDB } from "../db/db";
 import dayjs from "dayjs";
-import { match } from "ts-pattern";
-import {
-  SummaryData,
-  getMostUsedFiles,
-  summarize as summarize,
-} from "./parseForUI";
-import { HistogramData, binForHistogram } from "./histogramBinner";
-import {
-  OpenFileEntry,
-  CustomEntry,
-  IntervalEntry,
-  WorkingEntry,
-  WindowFocusEntry,
-  TimeEntry,
-  LastCommitEntry,
-  CheckerOutput,
-} from "../types";
+import customParseFormat from "dayjs/plugin/customParseFormat";
+import { getMostUsedFiles, summarize } from "./parseForUI";
+import type { SummaryData } from "./parseForUI";
+import { binForHistogram } from "./histogramBinner";
+import type { HistogramData } from "./histogramBinner";
+import type { CheckerOutput } from "../types";
+
+dayjs.extend(customParseFormat);
 
 export type FullDataAnswer = {
   address: number;
@@ -40,9 +31,9 @@ export type TopFilesAnswer = {
   content: Record<string, number>;
 };
 
-export type LinesAffectedAnswer = {
+export type FileSelectAnswer = {
   address: number;
-  content: number;
+  content: string;
 };
 
 export type FolderSelectAnswer = {
@@ -50,14 +41,30 @@ export type FolderSelectAnswer = {
   content: string;
 };
 
-export type FileSelectAnswer = {
-  address: number;
-  content: string;
-};
-
 export type HistogramAnswer = {
   address: number;
   content: HistogramData;
+};
+
+export type InsertResult = { status: "inserted" } | { status: "cancelled" };
+
+export type RemoveResult =
+  | { status: "deleted"; rows: number | undefined }
+  | { status: "cancelled" };
+
+export type InsertDialogAnswer = {
+  address: number;
+  content: InsertResult;
+};
+
+export type RemoveDialogAnswer = {
+  address: number;
+  content: RemoveResult;
+};
+
+export type ErrorAnswer = {
+  address: number;
+  error: string;
 };
 
 export type FullDataQuery = {
@@ -108,35 +115,15 @@ export type FolderSelectQuery = {
   address: number;
 };
 
-export type InsertEntryQuery = {
-  type: "insertEntry";
+export type InsertDialogQuery = {
+  type: "openInsert";
   address: number;
-  entries: CheckerOutput[];
+  workspace: string | undefined;
 };
 
-export type DeleteQuery = {
-  type: "delete";
+export type RemoveDialogQuery = {
+  type: "openRemove";
   address: number;
-  deleteOptions:
-    | {
-        date: Date;
-      }
-    | {
-        workspace: string;
-      };
-};
-
-export type LinesAffectedQuery = {
-  type: "linesAffected";
-  address: number;
-  deleteOptions:
-    | {
-        date: Date;
-      }
-    | {
-        workspace: string;
-      }
-    | undefined;
 };
 
 export type Query =
@@ -147,9 +134,8 @@ export type Query =
   | FileSelectQuery
   | FolderSelectQuery
   | HistogramQuery
-  | InsertEntryQuery
-  | LinesAffectedQuery
-  | DeleteQuery;
+  | InsertDialogQuery
+  | RemoveDialogQuery;
 
 export type Answer =
   | FullDataAnswer
@@ -158,140 +144,245 @@ export type Answer =
   | TopFilesAnswer
   | FileSelectAnswer
   | FolderSelectAnswer
-  | LinesAffectedAnswer
-  | HistogramAnswer;
+  | HistogramAnswer
+  | InsertDialogAnswer
+  | RemoveDialogAnswer
+  | ErrorAnswer;
 
 export function registerApiReplies(
   panel: vscode.WebviewPanel,
   context: vscode.ExtensionContext
 ) {
-  const sendToWebview = (message: Answer) => {
-    panel.webview.postMessage(message);
-  };
   panel.webview.onDidReceiveMessage(async (message: Query) => {
-    const db = await getDB(context);
     const address = message.address;
-    match(message.type)
-      .with("fullData", async () => {
-        const { workspaces, from, to } = message as FullDataQuery;
-        const content = await db.getRows(dayjs(from), dayjs(to), workspaces);
-        sendToWebview({
-          address,
-          content,
-        });
-      })
-      .with("workspaces", async () => {
-        sendToWebview({
-          address,
-          content: (await db.getWorkspaces()).map((w) =>
-            w === null ? "no workspace" : w
-          ),
-        });
-      })
-      .with("summary", async () => {
-        const { workspaces, from, to } = message as SummaryQuery;
-        const rows = await db.getRows(dayjs(from), dayjs(to), workspaces);
-        const content = summarize(rows);
-        sendToWebview({
-          content,
-          address,
-        });
-      })
-      .with("topFiles", async () => {
-        const { workspaces, from, to, number } = message as TopFilesQuery;
-        const rows = await db.getRows(dayjs(from), dayjs(to), workspaces);
-        const content = getMostUsedFiles(rows, number);
-        sendToWebview({
-          content,
-          address,
-        });
-      })
-      .with("histogram", async () => {
-        const { workspaces, from, to } = message as HistogramQuery;
-        const rows = await db.getRows(dayjs(from), dayjs(to), workspaces);
-        const content = binForHistogram(rows, dayjs(from), dayjs(to));
-        sendToWebview({
-          content,
-          address,
-        });
-      })
-      .with("selectFile", async () => {
-        const content =
-          (
-            await vscode.window.showOpenDialog({
-              canSelectMany: false,
-              openLabel: "Select File",
-              canSelectFolders: false,
-              canSelectFiles: true,
-            })
-          )?.[0].fsPath.replace(/^file:\/\//, "") ?? "";
+    const reply = (content: unknown) => {
+      panel.webview.postMessage({ address, content });
+    };
+    const fail = (reason: unknown) => {
+      panel.webview.postMessage({
+        address,
+        error: reason instanceof Error ? reason.message : String(reason),
+      });
+    };
 
-        sendToWebview({
-          content,
-          address,
-        });
-      })
-      .with("selectFolder", async () => {
-        const content =
-          (
-            await vscode.window.showOpenDialog({
-              canSelectMany: false,
-              openLabel: "Select Workspace",
-              canSelectFolders: true,
-              canSelectFiles: false,
-            })
-          )?.[0].fsPath.replace(/^file:\/\//, "") ?? "";
-        sendToWebview({
-          content,
-          address,
-        });
-      })
-      .with("insertEntry", async () => {
-        const { entries } = message as InsertEntryQuery;
-        await db.insert(
-          entries.map((e) =>
-            Promise.resolve(
-              e.key === "timestamp"
-                ? {
-                    key: "timestamp",
-                    value: dayjs(new Date((e.value as any) * 1000)),
-                  }
-                : e
+    try {
+      const db = await getDB(context);
+      switch (message.type) {
+        case "fullData":
+          reply(
+            await db.getRows(
+              dayjs(message.from),
+              dayjs(message.to),
+              message.workspaces
             )
-          )
-        );
-      })
-      .with("linesAffected", async () => {
-        let content = 0;
-        if ((message as LinesAffectedQuery).deleteOptions === undefined)
-          content = await db.getLineCount({
-            workspace: undefined,
-            date: undefined,
-          });
-        else {
-          const options = (message as LinesAffectedQuery).deleteOptions!;
-          if ("workspace" in options)
-            content = await db.getLineCount({
-              workspace: options.workspace,
-              date: undefined,
-            });
-          else
-            content = await db.getLineCount({
-              date: dayjs(options.date),
-              workspace: undefined,
-            });
+          );
+          break;
+        case "workspaces":
+          reply(await db.getWorkspaces());
+          break;
+        case "summary":
+          reply(
+            summarize(
+              await db.getRows(
+                dayjs(message.from),
+                dayjs(message.to),
+                message.workspaces
+              )
+            )
+          );
+          break;
+        case "topFiles": {
+          const rows = await db.getRows(
+            dayjs(message.from),
+            dayjs(message.to),
+            message.workspaces
+          );
+          reply(getMostUsedFiles(rows, message.number));
+          break;
         }
-        sendToWebview({
-          content,
-          address,
-        });
-      })
-      .with("delete", async () => {
-        let options = (message as DeleteQuery).deleteOptions;
-        const dayjsified =
-          "date" in options ? { date: dayjs(options.date) } : options;
-        db.deleteRows(dayjsified);
-      })
-      .exhaustive();
+        case "histogram": {
+          const from = dayjs(message.from);
+          const to = dayjs(message.to);
+          reply(
+            binForHistogram(
+              await db.getRows(from, to, message.workspaces),
+              from,
+              to
+            )
+          );
+          break;
+        }
+        case "selectFile": {
+          const selected = await vscode.window.showOpenDialog({
+            canSelectMany: false,
+            openLabel: "Select File",
+            canSelectFolders: false,
+            canSelectFiles: true,
+          });
+          reply(selected?.[0]?.fsPath.replace(/^file:\/\//, "") ?? "");
+          break;
+        }
+        case "selectFolder": {
+          const selected = await vscode.window.showOpenDialog({
+            canSelectMany: false,
+            openLabel: "Select Workspace",
+            canSelectFolders: true,
+            canSelectFiles: false,
+          });
+          reply(selected?.[0]?.fsPath.replace(/^file:\/\//, "") ?? "");
+          break;
+        }
+        case "openInsert":
+          reply(await showInsertDialogs(db, message.workspace));
+          break;
+        case "openRemove":
+          reply(await showRemoveDialogs(db));
+          break;
+        default:
+          fail(new Error("Unknown request"));
+      }
+    } catch (reason) {
+      fail(reason);
+    }
   });
+}
+
+type Database = Awaited<ReturnType<typeof getDB>>;
+
+const timestampFormat = "YYYY-MM-DD HH:mm";
+const allWorkspacesLabel = "All workspaces";
+
+function parseTimestamp(value: string): dayjs.Dayjs | undefined {
+  const parsed = dayjs(value, timestampFormat, true);
+  return parsed.isValid() ? parsed : undefined;
+}
+
+async function askTimestamp(): Promise<dayjs.Dayjs | undefined> {
+  const value = await vscode.window.showInputBox({
+    title: "Insert entry",
+    prompt: `Timestamp (${timestampFormat})`,
+    value: dayjs().format(timestampFormat),
+    validateInput: (input) =>
+      parseTimestamp(input) === undefined
+        ? `Use the format ${timestampFormat}`
+        : undefined,
+  });
+  return value === undefined ? undefined : parseTimestamp(value);
+}
+
+async function askInterval(): Promise<number | undefined> {
+  const value = await vscode.window.showInputBox({
+    title: "Insert entry",
+    prompt: "How many minutes does this entry cover?",
+    value: "5",
+    validateInput: (input) => {
+      const minutes = Number(input);
+      if (input.trim() === "" || !Number.isFinite(minutes) || minutes < 0) {
+        return "Enter a non-negative number of minutes";
+      }
+      return undefined;
+    },
+  });
+  return value === undefined ? undefined : Number(value);
+}
+
+async function askOptional(
+  prompt: string,
+  placeHolder: string
+): Promise<string | undefined> {
+  const value = await vscode.window.showInputBox({
+    title: "Insert entry",
+    prompt,
+    placeHolder,
+  });
+  const trimmed = value?.trim();
+  return trimmed === undefined || trimmed === "" ? undefined : trimmed;
+}
+
+async function showInsertDialogs(
+  db: Database,
+  workspace: string | undefined
+): Promise<InsertResult> {
+  const timestamp = await askTimestamp();
+  if (timestamp === undefined) {
+    return { status: "cancelled" };
+  }
+
+  const interval = await askInterval();
+  if (interval === undefined) {
+    return { status: "cancelled" };
+  }
+
+  const currentFile = await askOptional("File (optional)", "path/to/file");
+  const note = await askOptional("Note (optional)", "Note");
+
+  const entries: CheckerOutput[] = [
+    { key: "timestamp", value: timestamp },
+    { key: "interval_minutes", value: interval },
+    { key: "working", value: true },
+    { key: "window_focused", value: true },
+    {
+      key: "workspace",
+      value: workspace === "no workspace" ? undefined : workspace,
+    },
+    { key: "current_file", value: currentFile },
+    { key: "last_commit_hash", value: undefined },
+    { key: "custom", value: note ?? "" },
+  ];
+
+  await db.insert(entries.map((entry) => Promise.resolve(entry)));
+  return { status: "inserted" };
+}
+
+async function countEntries(
+  db: Database,
+  workspace: string | undefined
+): Promise<number | undefined> {
+  try {
+    return await db.getLineCount({ workspace, date: undefined });
+  } catch {
+    return undefined;
+  }
+}
+
+async function showRemoveDialogs(db: Database): Promise<RemoveResult> {
+  const workspaces = await db.getWorkspaces();
+  const picked = await vscode.window.showQuickPick(
+    [
+      {
+        label: allWorkspacesLabel,
+        description: "delete entries from every workspace",
+      },
+      ...workspaces.map((workspace) => ({ label: workspace })),
+    ],
+    {
+      title: "Remove entries",
+      placeHolder: "Choose what to remove",
+    }
+  );
+  if (picked === undefined) {
+    return { status: "cancelled" };
+  }
+
+  const all = picked.label === allWorkspacesLabel;
+  const rows = await countEntries(db, all ? undefined : picked.label);
+  const amount =
+    rows === undefined
+      ? "The selected entries"
+      : `${rows} ${rows === 1 ? "entry" : "entries"}`;
+  const scope = all ? "every workspace" : `workspace "${picked.label}"`;
+
+  const confirmation = await vscode.window.showWarningMessage(
+    `${amount} from ${scope} will be deleted. This cannot be undone.`,
+    { modal: true },
+    "Delete"
+  );
+  if (confirmation !== "Delete") {
+    return { status: "cancelled" };
+  }
+
+  for (const workspace of all ? workspaces : [picked.label]) {
+    await db.deleteRows({ workspace });
+  }
+  return { status: "deleted", rows };
 }

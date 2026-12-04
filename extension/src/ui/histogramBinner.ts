@@ -1,4 +1,4 @@
-import { DBRowSelect } from "../db/schema";
+import type { DBRowSelect } from "../db/schema";
 export type HistogramData = {
   workingHours: number;
   label: string;
@@ -14,19 +14,23 @@ export function binForHistogram(
   const period = getPeriodOfRange(from, to);
   let currDay = from.startOf(period).subtract(1, period);
   let bins: HistogramData = [];
-  data.push({
-    interval_minutes: 0,
-    current_file: null,
-    workspace: null,
-    working: false,
-    custom: null,
-    id: 0,
-    last_commit_hash: null,
-    window_focused: false,
-    date: to.toDate(),
-  });
 
-  for (const row of data) {
+  const rows: DBRowSelect[] = [
+    ...data,
+    {
+      interval_minutes: 0,
+      current_file: null,
+      workspace: null,
+      working: false,
+      custom: null,
+      id: 0,
+      last_commit_hash: null,
+      window_focused: false,
+      date: to.toDate(),
+    },
+  ];
+
+  for (const row of rows) {
     const rowDay = dayjs(row.date).startOf(period);
     while (rowDay.isAfter(currDay.endOf(period))) {
       currDay = currDay.add(1, period);
@@ -35,7 +39,11 @@ export function binForHistogram(
         label: formatWithAccuracy(currDay, period),
       });
     }
-    bins[bins.length - 1].workingHours +=
+    const lastBin = bins.at(-1);
+    if (lastBin === undefined) {
+      continue;
+    }
+    lastBin.workingHours +=
       (+(row.working || row.window_focused) * row.interval_minutes) / 60;
   }
 
