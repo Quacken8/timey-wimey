@@ -1,5 +1,6 @@
 import type {
   Answer,
+  HeatmapData,
   HistogramData,
   InsertResult,
   Query,
@@ -132,6 +133,14 @@ export function getHistogramData(
   workspaces: string[]
 ): Promise<HistogramData> {
   return request({ type: "histogram", from, to, workspaces });
+}
+
+export function getHeatmap(
+  from: Date,
+  to: Date,
+  workspaces: string[]
+): Promise<HeatmapData> {
+  return request({ type: "heatmap", from, to, workspaces });
 }
 
 export function openInsert(workspace: string | undefined): Promise<InsertResult> {

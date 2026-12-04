@@ -10,6 +10,8 @@ import type { StatsEntry } from "./gitStats";
 import { workspaceStats } from "./workspaceStats";
 import { binForHistogram } from "./histogramBinner";
 import type { HistogramData } from "./histogramBinner";
+import { heatmapGrid } from "./heatmapGrid";
+import type { HeatmapGrid } from "./heatmapGrid";
 import type { CheckerOutput } from "../types";
 import { MAX_TAG_LENGTH } from "../sessionTag";
 import { getAliases } from "../settingsHandler";
@@ -57,6 +59,11 @@ export type FolderSelectAnswer = {
 export type HistogramAnswer = {
   address: number;
   content: HistogramData;
+};
+
+export type HeatmapAnswer = {
+  address: number;
+  content: HeatmapGrid;
 };
 
 export type InsertResult = { status: "inserted" } | { status: "cancelled" };
@@ -149,6 +156,14 @@ export type HistogramQuery = {
   workspaces: string[];
 };
 
+export type HeatmapQuery = {
+  type: "heatmap";
+  address: number;
+  from: Date;
+  to: Date;
+  workspaces: string[];
+};
+
 export type FileSelectQuery = {
   type: "selectFile";
   address: number;
@@ -182,6 +197,7 @@ export type Query =
   | FileSelectQuery
   | FolderSelectQuery
   | HistogramQuery
+  | HeatmapQuery
   | InsertDialogQuery
   | RemoveDialogQuery;
 
@@ -194,6 +210,7 @@ export type Answer =
   | FileSelectAnswer
   | FolderSelectAnswer
   | HistogramAnswer
+  | HeatmapAnswer
   | InsertDialogAnswer
   | RemoveDialogAnswer
   | ErrorAnswer;
@@ -291,6 +308,26 @@ export function registerApiReplies(
               await db.getRows(from, to, message.workspaces),
               from,
               to
+            )
+          );
+          break;
+        }
+        case "heatmap": {
+          const from = dayjs(message.from);
+          const to = dayjs(message.to);
+          // Ranges from the date buttons end at midnight of the next period,
+          // so step back a millisecond before picking the month to show.
+          const anchor = to.isAfter(from) ? to.subtract(1, "millisecond") : to;
+          const month = anchor.startOf("month");
+          const monthEnd = month.endOf("month");
+          reply(
+            heatmapGrid(
+              binForHistogram(
+                await db.getRows(month, monthEnd, message.workspaces),
+                month,
+                monthEnd
+              ),
+              month
             )
           );
           break;

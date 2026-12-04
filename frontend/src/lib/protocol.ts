@@ -9,6 +9,11 @@ export type HistogramData = {
   label: string;
 }[];
 
+export type HeatmapData = {
+  monthLabel: string;
+  lines: string[];
+};
+
 export type StatsData = {
   label: string;
   minutes: number;
@@ -40,6 +45,7 @@ export type Query =
   | { type: "workspaceTotals"; from: Date; to: Date }
   | { type: "workspaces" }
   | { type: "histogram"; from: Date; to: Date; workspaces: string[] }
+  | { type: "heatmap"; from: Date; to: Date; workspaces: string[] }
   | { type: "openInsert"; workspace: string | undefined }
   | { type: "openRemove" };
 

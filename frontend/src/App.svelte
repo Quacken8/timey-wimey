@@ -5,6 +5,7 @@
   import {
     getBranchStats,
     getCommitStats,
+    getHeatmap,
     getSavedState,
     getSummary,
     getTagStats,
@@ -13,7 +14,7 @@
   } from "./lib/backendAsker";
   import { defaultRange, parseRange } from "./lib/dateRange";
   import type { DateRange } from "./lib/dateRange";
-  import type { StatsData, SummaryData } from "./lib/protocol";
+  import type { HeatmapData, StatsData, SummaryData } from "./lib/protocol";
 
   const saved = getSavedState();
 
@@ -38,6 +39,7 @@
   let branchData = $state<Promise<StatsData> | undefined>(undefined);
   let commitData = $state<Promise<StatsData> | undefined>(undefined);
   let tagData = $state<Promise<StatsData> | undefined>(undefined);
+  let heatmapData = $state<Promise<HeatmapData> | undefined>(undefined);
 
   $effect(() => {
     void refreshToken;
@@ -52,6 +54,7 @@
     branchData = getBranchStats(from, to, workspaces);
     commitData = getCommitStats(from, to, workspaces);
     tagData = getTagStats(from, to, workspaces);
+    heatmapData = getHeatmap(from, to, workspaces);
   });
 
   $effect(() => {
@@ -79,6 +82,7 @@
         {branchData}
         {commitData}
         {tagData}
+        {heatmapData}
       >
         <Graph {selectedRange} {selectedWorkspaces} />
       </Summary>
