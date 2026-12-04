@@ -321,6 +321,7 @@ async function showInsertDialogs(
     { key: "interval_minutes", value: interval },
     { key: "working", value: true },
     { key: "window_focused", value: true },
+    { key: "focused_seconds", value: interval * 60 },
     {
       key: "workspace",
       value: workspace === "no workspace" ? undefined : workspace,

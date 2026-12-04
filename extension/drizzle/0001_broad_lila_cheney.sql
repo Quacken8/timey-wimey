@@ -1,0 +1,1 @@
+ALTER TABLE `entries` ADD `focused_seconds` real DEFAULT 0 NOT NULL;

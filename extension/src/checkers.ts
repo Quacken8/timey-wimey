@@ -3,13 +3,14 @@ import * as vscode from "vscode";
 import { subscribe } from "./utils";
 import dayjs from "dayjs";
 import { gitlogPromise } from "gitlog";
+import { FocusTransition, focusStateAt, focusedSecondsBetween } from "./focus";
 
 /** Checks current time */
 export const timeChecherSetup: CheckerSetuper = () => {
-  return async () => {
+  return async (span) => {
     return {
       key: "timestamp",
-      value: dayjs(),
+      value: dayjs(span.end),
     };
   };
 };
@@ -23,8 +24,8 @@ export type TimeEntry = {
 export const workingCheckerSetup: CheckerSetuper = (context) => {
   let working: boolean = false;
   subscribe(
-    vscode.workspace.onDidChangeTextDocument(async () => {
-      working = true;
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.contentChanges.length > 0) working = true;
     }),
     context
   );
@@ -39,56 +40,82 @@ export const workingCheckerSetup: CheckerSetuper = (context) => {
   };
 };
 
-/** Sets up a checker that checks whether the window is focused */
+/** Sets up a checker that measures how long the window was focused during the
+ * flushed span, and whether it was focused at any point of it */
 export const windowsFocusedCheckerSetup: CheckerSetuper = (context) => {
-  let focused: boolean = vscode.window.state.focused;
+  let transitions: FocusTransition[] = [];
+  let focusedAtStart: boolean = vscode.window.state.focused;
   subscribe(
     vscode.window.onDidChangeWindowState((event) => {
-      if (event.focused) focused = true;
+      transitions.push({ t: Date.now(), focused: event.focused });
+    }),
+    context
+  );
+  return async (span) => {
+    const focusedSeconds = focusedSecondsBetween(
+      transitions,
+      span.start,
+      span.end,
+      focusedAtStart
+    );
+    focusedAtStart = focusStateAt(transitions, span.end, focusedAtStart);
+    transitions = transitions.filter((transition) => transition.t > span.end);
+    return [
+      {
+        key: "focused_seconds",
+        value: focusedSeconds,
+      },
+      {
+        key: "window_focused",
+        value: focusedSeconds > 0 || vscode.window.state.focused,
+      },
+    ];
+  };
+};
+
+/** Checks what is the root of the current workspace */
+export const workspaceCheckerSetup: CheckerSetuper = (context) => {
+  let workspaceWhenLastWorked: string | undefined;
+  subscribe(
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.contentChanges.length === 0) return;
+      workspaceWhenLastWorked =
+        vscode.workspace.getWorkspaceFolder(event.document.uri)?.uri.fsPath ??
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     }),
     context
   );
   return async () => {
-    const value = focused;
-    focused = vscode.window.state.focused;
+    const value =
+      workspaceWhenLastWorked ??
+      vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    workspaceWhenLastWorked = undefined;
     return {
-      key: "window_focused",
+      key: "workspace",
       value,
     };
   };
 };
 
-/** Checks what is the root of the current workspace */
-export const worksapceCheckerSetup: CheckerSetuper = () => {
-  return async () => {
-    return {
-      key: "workspace",
-      value: vscode.workspace.workspaceFolders?.[0].uri.fsPath.replace(
-        /^file:\/\//,
-        ""
-      ),
-    };
-  };
-};
-
-/** Checks current open file */
-export const openFileCheckerSetup: CheckerSetuper = (
-  context: vscode.ExtensionContext
-) => {
-  let fileWhenLastWorked: string | undefined =
-    vscode.window.activeTextEditor?.document.fileName;
+/** Checks the file of the last text change in the flushed span */
+export const openFileCheckerSetup: CheckerSetuper = (context) => {
+  let fileWhenLastWorked: string | undefined = undefined;
 
   subscribe(
-    vscode.workspace.onDidChangeTextDocument(async () => {
-      fileWhenLastWorked = vscode.window.activeTextEditor?.document.fileName;
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.contentChanges.length > 0) {
+        fileWhenLastWorked = event.document.uri.fsPath;
+      }
     }),
     context
   );
 
   return async () => {
+    const value = fileWhenLastWorked;
+    fileWhenLastWorked = undefined;
     return {
       key: "current_file",
-      value: fileWhenLastWorked,
+      value,
     };
   };
 };
@@ -124,7 +151,7 @@ export const defaultCheckers: CheckerSetuper[] = [
   timeChecherSetup,
   windowsFocusedCheckerSetup,
   workingCheckerSetup,
-  worksapceCheckerSetup,
+  workspaceCheckerSetup,
   openFileCheckerSetup,
   lastCommitCheckerSetup,
 ];

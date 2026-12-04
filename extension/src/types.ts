@@ -15,11 +15,19 @@ export type CheckerOutput =
   | IntervalEntry
   | WorkingEntry
   | WindowFocusEntry
+  | FocusedSecondsEntry
   | WorkspaceEntry
   | OpenFileEntry
   | LastCommitEntry
   | CustomEntry;
-export type Checker = () => Promise<CheckerOutput>;
+
+export type FlushSpan = { start: number; end: number };
+
+export type CheckerResult = CheckerOutput | CheckerOutput[];
+
+export type Checker = (
+  span: FlushSpan
+) => CheckerResult | Promise<CheckerResult>;
 
 export type CheckerSetuper = (context: vscode.ExtensionContext) => Checker;
 
@@ -41,6 +49,11 @@ export type WorkingEntry = {
 export type WindowFocusEntry = {
   key: "window_focused";
   value: boolean;
+};
+
+export type FocusedSecondsEntry = {
+  key: "focused_seconds";
+  value: number;
 };
 
 export type WorkspaceEntry = {
