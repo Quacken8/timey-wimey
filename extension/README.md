@@ -7,14 +7,7 @@ Timey Wimey is a free and automatic time tracker extension for VSCode. It requir
 - Tracks your working time per workspace, per file, and even per commit.
 - Needs no activation, it automatically tracks what time you spend writing code and what time you spend just with the window focused.
 - Shows the tracking data in a handy webview UI.
-- Uses local installation of `sqlite3` making it work anywhere where sqlite runs.
-- Allows you to use your own database instead of sqlite.
-
-## !Prerequisites
-
-- By default this extension requires the machine's shell to understand `sqlite3`. For MacOS and most Linux distros `sqlite3` is already installed.
-- If it isn't installed download it from [the official website](https://sqlite.org/download.html) and don't forget to put it in PATH
-  - or define your own db command in the configuration
+- Uses the SQLite bundled with VS Code, storing everything in a single local file.
 
 ## Usage
 
@@ -30,7 +23,9 @@ Timey Wimey is a free and automatic time tracker extension for VSCode. It requir
 You can customize the behavior of Timey Wimey in your settings:
 
 - `timeyWimey.writeInterval`: How often to write to the database in minutes (default: 5). Shorter time means more accurate data but bigger database
-- `timeyWimey.dbCommand`: What command to use to talk to the database (default: `sqlite3`). It is expected it understands sqlite3 syntax, specifically `command -cmd \".parameter init\" -cmd \".parameter set :name 'value'\" -cmd \".separator LINE ROW\" \"path/to/db/file.sqlite\" \"SQL QUERY WITH :name PARAMETERS\"`, output to sdtout is expected with columns separated by `LINE` and rows by `ROW`, and the schema of the database is expected as such:
+
+The database is a SQLite file in the extension's global storage folder with this schema:
+
   | Column name | type | flag |
   |-------------|------|------|
   | 'id' | integer |PRIMARY KEY AUTOINCREMENT NOT NULL |
@@ -41,4 +36,3 @@ You can customize the behavior of Timey Wimey in your settings:
   | 'workspace'| text| |
   | 'current_file' | text| |
   | 'last_commit_hash'| text| |
-  | 'custom' | text| |
