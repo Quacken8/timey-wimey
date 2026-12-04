@@ -34,7 +34,10 @@ export function binForHistogram(
 
   for (const row of rows) {
     const rowDay = dayjs(row.date).startOf(period);
-    while (rowDay.isAfter(currDay.endOf(period))) {
+    while (
+      rowDay.isAfter(currDay.endOf(period)) &&
+      currDay.add(1, period).isBefore(to)
+    ) {
       currDay = currDay.add(1, period);
       bins.push({
         workingHours: 0,
