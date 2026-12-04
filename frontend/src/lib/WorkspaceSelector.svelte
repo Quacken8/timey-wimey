@@ -6,26 +6,23 @@
   export let selectedWorkspaces: Set<string> = new Set();
 
   let workspaces: Promise<string[]> = new Promise(() => {});
+  let initialised = false;
+
   onMount(() => {
     workspaces = getWorkspaces();
     workspaces.then((ws) => {
+      if (initialised) return;
+      initialised = true;
       selectedWorkspaces = new Set(ws);
     });
   });
 
-  const invertSelection = () => {
-    const newSet: Set<string> = new Set();
-    workspaces
-      .then((ws) => {
-        ws.forEach((workspace) => {
-          if (!selectedWorkspaces.has(workspace)) {
-            newSet.add(workspace);
-          }
-        });
-      })
-      .then(() => {
-        selectedWorkspaces = newSet;
-      });
+  const invertSelection = async () => {
+    initialised = true;
+    const ws = await workspaces;
+    selectedWorkspaces = new Set(
+      ws.filter((workspace) => !selectedWorkspaces.has(workspace))
+    );
   };
 </script>
 

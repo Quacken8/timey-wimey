@@ -56,6 +56,8 @@ export function getMostUsedFiles(
   );
 }
 
-export const minutesToString = (minutes: number) =>
-  `${Math.floor(minutes / 60)}h ${(minutes % 60).toFixed(0)}m`;
+export const minutesToString = (minutes: number) => {
+  const total = Math.round(minutes);
+  return `${Math.floor(total / 60)}h ${total % 60}m`;
+};
 dayjs.extend(isoWeek);

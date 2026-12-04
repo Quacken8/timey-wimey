@@ -1,30 +1,36 @@
-import type { CheckerOutput } from "@extension/src/types";
 import type {
   Answer,
   HistogramQuery,
+  InsertDialogQuery,
+  InsertResult,
   Query,
+  RemoveDialogQuery,
+  RemoveResult,
   SummaryQuery,
   TopFilesQuery,
   WorkspacesQuery,
   FileSelectQuery,
   FolderSelectQuery,
-  InsertEntryQuery,
-  DeleteQuery,
-  LinesAffectedQuery,
 } from "@extension/src/ui/backend";
 import type { HistogramData } from "@extension/src/ui/histogramBinner";
 import type { SummaryData } from "@extension/src/ui/parseForUI";
-import dayjs from "dayjs";
 
 let vscode = acquireVsCodeApi();
 
-let postbox: Record<number, (value: Answer["content"]) => void> = {};
+type Pending = {
+  resolve: (value: any) => void;
+  reject: (reason: Error) => void;
+};
+
+let postbox: Record<number, Pending> = {};
 
 function postMan(event: { data: Answer }) {
-  if (event.data.address in postbox) {
-    postbox[event.data.address](event.data.content);
-    delete postbox[event.data.address];
-  }
+  const pending = postbox[event.data.address];
+  if (pending === undefined) return;
+  delete postbox[event.data.address];
+
+  if ("error" in event.data) pending.reject(new Error(event.data.error));
+  else pending.resolve(event.data.content);
 }
 window.addEventListener("message", postMan);
 
@@ -37,23 +43,29 @@ function generateAddress(): number {
 
 function postMessage(
   message: Omit<Query, "address">,
-  resolve: (value: Answer["content"]) => void,
-  reject: (reason: any) => void
+  resolve: Pending["resolve"],
+  reject: Pending["reject"]
 ) {
   const address = generateAddress();
-  const query = { ...message, address };
-  postbox[address] = resolve;
+  postbox[address] = { resolve, reject };
 
-  const timeout =
-    message.type === "selectFile" || message.type === "selectFolder"
-      ? 5 * 60 * 1000
-      : 5 * 1000;
+  let timeout = 5 * 1000;
+  if (
+    message.type === "selectFile" ||
+    message.type === "selectFolder" ||
+    message.type === "openInsert" ||
+    message.type === "openRemove"
+  ) {
+    timeout = 10 * 60 * 1000;
+  }
+
   setTimeout(() => {
+    if (!(address in postbox)) return;
     delete postbox[address];
-    reject(`Request for ${message.type} timed out`);
+    reject(new Error(`Request for ${message.type} timed out`));
   }, timeout);
 
-  vscode.postMessage(query);
+  vscode.postMessage({ ...message, address });
 }
 
 export function getTopFiles(
@@ -70,7 +82,7 @@ export function getTopFiles(
       workspaces,
       number,
     };
-    postMessage(message, resolve as any, reject);
+    postMessage(message, resolve, reject);
   });
 }
 
@@ -86,14 +98,14 @@ export function getSummary(
       to,
       workspaces,
     };
-    postMessage(message, resolve as any, reject);
+    postMessage(message, resolve, reject);
   });
 }
 
 export function getWorkspaces(): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const message: Omit<WorkspacesQuery, "address"> = { type: "workspaces" };
-    postMessage(message, resolve as any, reject);
+    postMessage(message, resolve, reject);
   });
 }
 
@@ -109,7 +121,7 @@ export function getHistogramData(
       to,
       workspaces,
     };
-    postMessage(message, resolve as any, reject);
+    postMessage(message, resolve, reject);
   });
 }
 
@@ -118,7 +130,7 @@ export function selectFile(): Promise<string> {
     const message: Omit<FileSelectQuery, "address"> = {
       type: "selectFile",
     };
-    postMessage(message, resolve as any, reject);
+    postMessage(message, resolve, reject);
   });
 }
 
@@ -127,53 +139,25 @@ export function selectFolder(): Promise<string> {
     const message: Omit<FolderSelectQuery, "address"> = {
       type: "selectFolder",
     };
-    postMessage(message, resolve as any, reject);
+    postMessage(message, resolve, reject);
   });
 }
 
-export function insertEntry(entries: any[]) {
-  new Promise((resolve, reject) => {
-    const message: Omit<InsertEntryQuery, "address"> = {
-      type: "insertEntry",
-      entries,
+export function openInsert(workspace: string | undefined): Promise<InsertResult> {
+  return new Promise((resolve, reject) => {
+    const message: Omit<InsertDialogQuery, "address"> = {
+      type: "openInsert",
+      workspace,
     };
-    postMessage(message, resolve as any, reject);
+    postMessage(message, resolve, reject);
   });
 }
 
-export function linesAffected(
-  deleteOptions:
-    | {
-        workspace: string;
-      }
-    | {
-        date: Date;
-      }
-    | undefined
-) {
-  return new Promise<number>((resolve, reject) => {
-    const message: Omit<LinesAffectedQuery, "address"> = {
-      type: "linesAffected",
-      deleteOptions,
+export function openRemove(): Promise<RemoveResult> {
+  return new Promise((resolve, reject) => {
+    const message: Omit<RemoveDialogQuery, "address"> = {
+      type: "openRemove",
     };
-    postMessage(message, resolve as any, reject);
-  });
-}
-
-export function deleteEntries(
-  deleteOptions:
-    | {
-        workspace: string;
-      }
-    | {
-        date: Date;
-      }
-) {
-  new Promise((resolve, reject) => {
-    const message: Omit<DeleteQuery, "address"> = {
-      type: "delete",
-      deleteOptions,
-    };
-    postMessage(message, resolve as any, reject);
+    postMessage(message, resolve, reject);
   });
 }
