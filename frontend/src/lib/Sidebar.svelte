@@ -23,6 +23,25 @@
 
 <div class="sidebar">
   <Stepper bind:selectedRange />
-  <EntryEditor workspace={firstWorkspace} {onChanged} />
+  <hr />
   <WorkspaceSelector bind:selectedWorkspaces {selectedRange} />
+  <hr />
+  <h3 class="section-heading">Edit data</h3>
+  <EntryEditor workspace={firstWorkspace} {onChanged} />
 </div>
+
+<style>
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75em;
+    min-width: 0;
+  }
+
+  hr {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--vscode-panel-border);
+  }
+</style>

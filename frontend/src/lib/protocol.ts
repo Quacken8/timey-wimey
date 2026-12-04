@@ -5,6 +5,7 @@ export type SummaryData = {
 
 export type HistogramData = {
   workingHours: number;
+  focusedHours: number;
   label: string;
 }[];
 
