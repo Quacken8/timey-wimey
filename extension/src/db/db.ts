@@ -84,6 +84,7 @@ export class DB {
   readonly #db: ReturnType<typeof drizzle>;
   readonly #databasePath: string;
   readonly #ready: Promise<void>;
+  #migrated = false;
 
   constructor(databasePath: string, migrationsFolder: string) {
     const DatabaseSync = loadDatabaseSyncConstructor();
@@ -102,9 +103,13 @@ export class DB {
       }
       return { rows: statement.all(...params).map((row) => Object.values(row)) };
     });
-    this.#ready = this.#migrate(migrationsFolder).catch((error) => {
-      console.error("Timey Wimey: database migration failed", error);
-    });
+    this.#ready = this.#migrate(migrationsFolder)
+      .then(() => {
+        this.#migrated = true;
+      })
+      .catch((error) => {
+        console.error("Timey Wimey: database migration failed", error);
+      });
   }
 
   async #migrate(migrationsFolder: string): Promise<void> {
@@ -196,6 +201,28 @@ export class DB {
     await this.#ready;
     const resolved = parseForDB(await Promise.all(row));
     return this.#db.insert(entries).values(resolved).run();
+  }
+
+  /** Inserts a row without awaiting anything, for deactivation */
+  insertSync(row: CheckerOutput[]): void {
+    if (!this.#migrated) {
+      throw new Error("Timey Wimey: the database is not ready yet.");
+    }
+    const parsed = parseForDB(row);
+    this.#database
+      .prepare(
+        `INSERT INTO entries (date, interval_minutes, working, window_focused, focused_seconds, workspace, current_file, last_commit_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        parsed.date,
+        parsed.interval_minutes,
+        parsed.working ? 1 : 0,
+        parsed.window_focused ? 1 : 0,
+        parsed.focused_seconds ?? 0,
+        parsed.workspace ?? null,
+        parsed.current_file ?? null,
+        parsed.last_commit_hash ?? null
+      );
   }
 
   async getLineCount({

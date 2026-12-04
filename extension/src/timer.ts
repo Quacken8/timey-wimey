@@ -1,6 +1,12 @@
 import dayjs from "dayjs";
-import { Checker, CheckerOutput } from "./types";
+import { Checker, CheckerOutput, FlushSpan } from "./types";
 import * as vscode from "vscode";
+import {
+  GAP_SLACK_MS,
+  readFlushState,
+  reconcileSpan,
+  writeFlushState,
+} from "./flushState";
 
 interface Readable<T> {
   get(): T;
@@ -89,14 +95,172 @@ export class Timer {
   }
 }
 
-/** Repeating timer that calls upon all checkers to check status of whatever you want to track and saves it to the database along with a timestamp and which workspace this is running in */
+export type Clock = {
+  wall(): number;
+  mono(): bigint;
+};
+
+const systemClock: Clock = {
+  wall: () => Date.now(),
+  mono: () => process.hrtime.bigint(),
+};
+
+/** Repeating timer that flushes what happened during the last span to the
+ * database along with a timestamp and which workspace this is running in */
 export class RepeatingSaver {
   timer?: Timer;
   checkers: Checker[] = [];
   insertToDB?: (row: Promise<CheckerOutput>[]) => Promise<unknown>;
+  insertToDBSync?: (row: CheckerOutput[]) => unknown;
   interval?: number;
+  statePath?: string;
+  getFocused?: () => boolean;
+  getWorkspace?: () => string | undefined;
 
-  constructor() {}
+  readonly #clock: Clock;
+  readonly #sessionId = `${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2)}`;
+  #previousFlushWall?: number;
+  #previousFlushMono?: bigint;
+  #activated = false;
+  #disposed = false;
+
+  constructor({ clock }: { clock?: Clock } = {}) {
+    this.#clock = clock ?? systemClock;
+  }
+
+  /** Sets the baseline for measured intervals, reconciling the unflushed tail
+   * of a previous session when the clocks say the machine stayed awake. */
+  async activate(
+    nowWall: number = this.#clock.wall(),
+    nowMono: bigint = this.#clock.mono(),
+    hostStart: number = nowWall - Math.round(process.uptime() * 1000)
+  ): Promise<void> {
+    if (this.#activated) return;
+    this.#activated = true;
+
+    const stored =
+      this.statePath === undefined ? undefined : readFlushState(this.statePath);
+    if (stored !== undefined && stored.sessionId !== this.#sessionId) {
+      const span = reconcileSpan(stored, nowWall, nowMono, hostStart);
+      if (span !== undefined) {
+        await this.#backfill(span, stored.focused);
+      }
+    }
+
+    this.#previousFlushWall = nowWall;
+    this.#previousFlushMono = nowMono;
+    this.#writeState(nowWall, nowMono);
+  }
+
+  async #backfill(span: FlushSpan, focused: boolean): Promise<void> {
+    const insertToDB = this.insertToDB;
+    if (insertToDB === undefined) return;
+    const length = span.end - span.start;
+    const row: CheckerOutput[] = [
+      { key: "timestamp", value: dayjs(span.end) },
+      { key: "interval_minutes", value: length / 1000 / 60 },
+      { key: "working", value: false },
+      { key: "window_focused", value: focused },
+      { key: "focused_seconds", value: focused ? length / 1000 : 0 },
+      { key: "workspace", value: this.getWorkspace?.() },
+    ];
+    try {
+      await insertToDB(row.map((entry) => Promise.resolve(entry)));
+    } catch (error) {
+      console.error(
+        "Timey Wimey: failed to reconcile the previous session",
+        error,
+        row
+      );
+    }
+  }
+
+  #writeState(wall: number, mono: bigint): void {
+    if (this.statePath === undefined) return;
+    try {
+      writeFlushState(this.statePath, {
+        lastFlushWall: wall,
+        lastFlushMono: Number(mono),
+        writeInterval: this.interval ?? 0,
+        focused: this.getFocused?.() ?? false,
+        sessionId: this.#sessionId,
+      });
+    } catch (error) {
+      console.error("Timey Wimey: failed to save the flush state", error);
+    }
+  }
+
+  #takeSpan():
+    | { span: FlushSpan; minutes: number; billable: boolean }
+    | undefined {
+    const start = this.#previousFlushWall;
+    const startMono = this.#previousFlushMono;
+    if (start === undefined) return undefined;
+    const end = this.#clock.wall();
+    const mono = this.#clock.mono();
+    this.#previousFlushWall = end;
+    this.#previousFlushMono = mono;
+    this.#writeState(end, mono);
+
+    const elapsed = end - start;
+    if (elapsed <= 0) return undefined;
+    const elapsedMono =
+      startMono === undefined ? elapsed : Number(mono - startMono);
+    return {
+      span: { start, end },
+      minutes: elapsed / 1000 / 60,
+      billable: Math.max(elapsed, elapsedMono) <= this.#gapLimit(),
+    };
+  }
+
+  #gapLimit(): number {
+    return (this.interval ?? 0) + GAP_SLACK_MS;
+  }
+
+  /** Flushes the measured span and writes its row to the database */
+  async flush(): Promise<void> {
+    const measured = this.#takeSpan();
+    if (measured === undefined) return;
+    const results = this.checkers.map((checker) => checker(measured.span));
+    if (!measured.billable) return;
+    const insertToDB = this.insertToDB;
+    if (insertToDB === undefined) return;
+    const outputs = (await Promise.all(results)).flat();
+    const row: Promise<CheckerOutput>[] = [
+      Promise.resolve({ key: "interval_minutes", value: measured.minutes }),
+      ...outputs.map((output) => Promise.resolve(output)),
+    ];
+    await insertToDB(row);
+  }
+
+  /** Synchronous variant of flush for deactivation, where no async VS Code API
+   * or promise can be awaited before the process exits */
+  flushSync(): void {
+    const measured = this.#takeSpan();
+    if (measured === undefined) return;
+    const results = this.checkers.map((checker) => checker(measured.span));
+    if (!measured.billable) return;
+    const insertToDBSync = this.insertToDBSync;
+    if (insertToDBSync === undefined) return;
+    const outputs: CheckerOutput[] = [];
+    for (const result of results) {
+      if (Array.isArray(result)) outputs.push(...result);
+      else if (!(result instanceof Promise)) outputs.push(result);
+    }
+    try {
+      insertToDBSync([
+        { key: "interval_minutes", value: measured.minutes },
+        ...outputs,
+      ]);
+    } catch (error) {
+      console.error(
+        "Timey Wimey: failed to write the final row to the database",
+        error
+      );
+    }
+  }
 
   stopTimer() {
     this.timer?.dispose();
@@ -122,24 +286,12 @@ export class RepeatingSaver {
       interval,
       repeating: true,
       callback: async () => {
-        const insertToDB = this.insertToDB;
-        if (insertToDB === undefined) {
-          return;
-        }
-        const row: Promise<CheckerOutput>[] = [
-          Promise.resolve({
-            key: "interval_minutes",
-            value: interval / 1000 / 60,
-          }),
-          ...this.checkers.map((checker) => checker()),
-        ];
         try {
-          await insertToDB(row);
+          await this.flush();
         } catch (error) {
           console.error(
             "Timey Wimey: failed to write a row to the database",
-            error,
-            row
+            error
           );
         }
       },
@@ -149,7 +301,10 @@ export class RepeatingSaver {
   }
 
   dispose() {
+    if (this.#disposed) return;
+    this.#disposed = true;
     this.stopTimer();
+    this.flushSync();
   }
 }
 

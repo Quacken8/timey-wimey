@@ -8,6 +8,7 @@ export const entries = sqliteTable("entries", {
   interval_minutes: real("interval_minutes").notNull(),
   working: integer("working", { mode: "boolean" }).notNull(),
   window_focused: integer("window_focused", { mode: "boolean" }).notNull(),
+  focused_seconds: real("focused_seconds").notNull().default(0),
   workspace: text("workspace"),
   current_file: text("current_file"),
   last_commit_hash: text("last_commit_hash"),
@@ -21,6 +22,7 @@ export type DBRowSelect = {
   interval_minutes: number;
   working: boolean;
   window_focused: boolean;
+  focused_seconds: number;
   workspace: string | null;
   current_file: string | null;
   last_commit_hash: string | null;
@@ -39,6 +41,7 @@ export function parseForDB(row: CheckerOutput[]): DBRowInsert {
     interval_minutes: 0,
     working: false,
     window_focused: false,
+    focused_seconds: 0,
     workspace: null,
     current_file: null,
     last_commit_hash: null,
@@ -63,6 +66,9 @@ export function parseForDB(row: CheckerOutput[]): DBRowInsert {
       })
       .with({ key: "window_focused" }, (e) => {
         parsedRow.window_focused = e.value;
+      })
+      .with({ key: "focused_seconds" }, (e) => {
+        parsedRow.focused_seconds = e.value;
       })
       .with({ key: "custom" }, () => {})
       .with({ key: "interval_minutes" }, (e) => {

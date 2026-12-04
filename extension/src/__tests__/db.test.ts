@@ -33,6 +33,7 @@ function entriesFor(value: string | undefined, date: number): CheckerOutput[] {
     { key: "interval_minutes", value: 5 },
     { key: "working", value: true },
     { key: "window_focused", value: false },
+    { key: "focused_seconds", value: 30 },
     { key: "workspace", value },
     { key: "current_file", value },
     { key: "last_commit_hash", value },
@@ -148,6 +149,7 @@ test("hostile text values survive insertion and readback", async () => {
       interval_minutes: 5,
       working: true,
       window_focused: false,
+      focused_seconds: 30,
       workspace: value,
       current_file: value,
       last_commit_hash: value,
@@ -227,6 +229,30 @@ test("NULL workspace is visible, countable and deletable", async () => {
   );
 });
 
+test("synchronous insert writes a complete row", async () => {
+  const databasePath = temporaryDatabasePath();
+  const db = new DB(databasePath, migrationsFolder);
+  await db.getLineCount({ workspace: undefined, date: undefined });
+
+  db.insertSync(entriesFor("sync", baseTimestamp));
+
+  const rows = await db.getRows(
+    dayjs.unix(baseTimestamp),
+    dayjs.unix(baseTimestamp + 10)
+  );
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    date: new Date(baseTimestamp * 1000),
+    interval_minutes: 5,
+    working: true,
+    window_focused: false,
+    focused_seconds: 30,
+    workspace: "sync",
+    current_file: "sync",
+    last_commit_hash: "sync",
+  });
+});
+
 test("migration tolerates an existing populated database", async () => {
   const databasePath = temporaryDatabasePath();
   createPopulatedProductionDatabase(databasePath, ["first", "second"]);
@@ -240,6 +266,19 @@ test("migration tolerates an existing populated database", async () => {
     dayjs.unix(baseTimestamp + 10)
   );
   expect(rows.map((row) => row.workspace).sort()).toEqual(["first", "second"]);
+  expect(rows.map((row) => row.focused_seconds)).toEqual([0, 0]);
+  expect(columnsOfEntries(databasePath).map((column) => column.name)).toEqual([
+    "id",
+    "date",
+    "interval_minutes",
+    "working",
+    "window_focused",
+    "workspace",
+    "current_file",
+    "last_commit_hash",
+    "custom",
+    "focused_seconds",
+  ]);
 
   const reopened = new DB(databasePath, migrationsFolder);
   expect(
@@ -249,8 +288,17 @@ test("migration tolerates an existing populated database", async () => {
   expect(
     await reopened.getLineCount({ workspace: undefined, date: undefined })
   ).toBe(3);
+  const migratedRows = await reopened.getRows(
+    dayjs.unix(baseTimestamp),
+    dayjs.unix(baseTimestamp + 10)
+  );
+  expect(
+    migratedRows
+      .filter((row) => row.workspace === "third")
+      .map((row) => row.focused_seconds)
+  ).toEqual([30]);
   expect(tableNames(databasePath)).toEqual(["__drizzle_migrations", "entries"]);
-  expect(migrationCount(databasePath)).toBe(1);
+  expect(migrationCount(databasePath)).toBe(2);
 });
 
 test("migration creates the table on an empty database", async () => {
@@ -265,7 +313,7 @@ test("migration creates the table on an empty database", async () => {
     1
   );
   expect(tableNames(databasePath)).toEqual(["__drizzle_migrations", "entries"]);
-  expect(migrationCount(databasePath)).toBe(1);
+  expect(migrationCount(databasePath)).toBe(2);
   expect(columnsOfEntries(databasePath)).toEqual([
     { name: "id", type: "INTEGER", notNull: 1, primaryKey: 1 },
     { name: "date", type: "INTEGER", notNull: 1, primaryKey: 0 },
@@ -275,5 +323,6 @@ test("migration creates the table on an empty database", async () => {
     { name: "workspace", type: "TEXT", notNull: 0, primaryKey: 0 },
     { name: "current_file", type: "TEXT", notNull: 0, primaryKey: 0 },
     { name: "last_commit_hash", type: "TEXT", notNull: 0, primaryKey: 0 },
+    { name: "focused_seconds", type: "REAL", notNull: 1, primaryKey: 0 },
   ]);
 });

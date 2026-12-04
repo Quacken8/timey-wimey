@@ -58,11 +58,35 @@ export function setTimerSettingsAndSubscribe(
     const restartTimer =
       repeatingSaver.timer === undefined || repeatingSaver.interval !== interval;
 
+    if (restartTimer && repeatingSaver.timer !== undefined) {
+      try {
+        await repeatingSaver.flush();
+      } catch (error) {
+        console.error(
+          "Timey Wimey: failed to flush before restarting the timer",
+          error
+        );
+      }
+    }
+
     repeatingSaver.interval = interval;
-    rebuildCheckers();
 
     const db = await getDB(context);
     repeatingSaver.insertToDB = (row) => db.insert(row);
+    repeatingSaver.insertToDBSync = (row) => db.insertSync(row);
+    repeatingSaver.statePath = vscode.Uri.joinPath(
+      context.globalStorageUri,
+      "db",
+      "state.json"
+    ).fsPath;
+    repeatingSaver.getFocused = () => vscode.window.state.focused;
+    repeatingSaver.getWorkspace = () =>
+      vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+
+    if (repeatingSaver.checkers.length === 0) {
+      rebuildCheckers();
+    }
+    await repeatingSaver.activate();
 
     if (!restartTimer) {
       return;
