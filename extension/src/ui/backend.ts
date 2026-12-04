@@ -10,7 +10,7 @@ import type { StatsEntry } from "./gitStats";
 import { workspaceStats } from "./workspaceStats";
 import { binForHistogram } from "./histogramBinner";
 import type { HistogramData } from "./histogramBinner";
-import { heatmapGrid } from "./heatmapGrid";
+import { buildHeatmapDays, heatmapGrid } from "./heatmapGrid";
 import type { HeatmapGrid } from "./heatmapGrid";
 import type { CheckerOutput } from "../types";
 import { MAX_TAG_LENGTH } from "../sessionTag";
@@ -63,7 +63,7 @@ export type HistogramAnswer = {
 
 export type HeatmapAnswer = {
   address: number;
-  content: HeatmapGrid;
+  content: HeatmapGrid & { aliases: Record<string, string> };
 };
 
 export type InsertResult = { status: "inserted" } | { status: "cancelled" };
@@ -320,16 +320,11 @@ export function registerApiReplies(
           const anchor = to.isAfter(from) ? to.subtract(1, "millisecond") : to;
           const month = anchor.startOf("month");
           const monthEnd = month.endOf("month");
-          reply(
-            heatmapGrid(
-              binForHistogram(
-                await db.getRows(month, monthEnd, message.workspaces),
-                month,
-                monthEnd
-              ),
-              month
-            )
-          );
+          const rows = await db.getRows(month, monthEnd, message.workspaces);
+          reply({
+            ...heatmapGrid(buildHeatmapDays(rows, month), month),
+            aliases: getAliases(),
+          });
           break;
         }
         case "selectFile": {

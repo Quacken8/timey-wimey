@@ -9,9 +9,40 @@ export type HistogramData = {
   label: string;
 }[];
 
+export type HeatmapPaletteColor = "red" | "yellow" | "purple";
+export type HeatmapCellColor = HeatmapPaletteColor | "neutral" | "none";
+
+export type HeatmapCell = {
+  char: string;
+  color: HeatmapCellColor;
+};
+
+export type HeatmapDay = {
+  dayKey: string;
+  totalMinutes: number;
+  perWorkspace: Record<string, number>;
+};
+
+export type HeatmapTop = {
+  workspace: string;
+  color: HeatmapPaletteColor;
+  minutes: number;
+};
+
+export type HeatmapLegendEntry = {
+  workspace: string | null;
+  color: HeatmapPaletteColor | "neutral";
+  minutes: number;
+};
+
 export type HeatmapData = {
   monthLabel: string;
-  lines: string[];
+  lines: HeatmapCell[][];
+  days: HeatmapDay[];
+  top: HeatmapTop[];
+  neutralMinutes: number;
+  legend: HeatmapLegendEntry[];
+  aliases: Record<string, string>;
 };
 
 export type StatsData = {
