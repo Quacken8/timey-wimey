@@ -19,11 +19,20 @@ export type FlushSpan = { start: number; end: number };
 
 export type CheckerResult = CheckerOutput | CheckerOutput[];
 
-export type Checker = (
-  span: FlushSpan
-) => CheckerResult | Promise<CheckerResult>;
+export type CheckerEstimate = (span: FlushSpan) => CheckerOutput[];
 
-export type CheckerSetuper = (context: vscode.ExtensionContext) => Checker;
+export type Checker = ((
+  span: FlushSpan
+) => CheckerResult | Promise<CheckerResult>) & {
+  estimate?: CheckerEstimate;
+};
+
+export type CheckerContext = { subscriptions: vscode.Disposable[] };
+
+export type CheckerSetuper = (
+  context: CheckerContext,
+  notify?: () => void
+) => Checker;
 
 export type TimeEntry = {
   key: "timestamp";

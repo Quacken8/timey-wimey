@@ -8,9 +8,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import dayjs from "dayjs";
-import { RepeatingSaver } from "../timer";
+import { liveTotalLabel, RepeatingSaver } from "../timer";
 import { writeFlushState } from "../flushState";
-import type { CheckerOutput } from "../types";
+import type { Checker, CheckerOutput } from "../types";
+import { focusedSecondsBetween } from "../focus";
 
 const MINUTE = 60_000;
 const INTERVAL = 15 * MINUTE;
@@ -81,6 +82,27 @@ function numberValue(row: CheckerOutput[], key: CheckerOutput["key"]) {
   const value = entry?.value;
   return typeof value === "number" ? value : undefined;
 }
+
+function focusEstimate(
+  transitions: { t: number; focused: boolean }[],
+  focusedAtStart: boolean
+): Checker {
+  const check: Checker = async () => [];
+  check.estimate = (span) => [
+    {
+      key: "focused_seconds",
+      value: focusedSecondsBetween(
+        transitions,
+        span.start,
+        span.end,
+        focusedAtStart
+      ),
+    },
+  ];
+  return check;
+}
+
+const BASE = 1_700_000_000_000;
 
 test("writes the measured interval of the flushed span", async () => {
   const clock = fakeClock(1_700_000_000_000, 5_000_000_000n);
@@ -266,4 +288,81 @@ test("activate does not flush twice for the same instance", async () => {
   await saver.activate();
 
   expect(rows).toHaveLength(0);
+});
+
+describe("liveEstimate", () => {
+  async function activatedFocusSaver(
+    transitions: { t: number; focused: boolean }[],
+    focusedAtStart = true,
+    clock = fakeClock(BASE, 5_000_000_000n)
+  ) {
+    const made = makeSaver({ clock });
+    await made.saver.activate();
+    made.saver.checkers = [focusEstimate(transitions, focusedAtStart)];
+    return { ...made, clock };
+  }
+
+  test("has no estimate before the saver is activated", () => {
+    const clock = fakeClock(BASE, 5_000_000_000n);
+    const { saver } = makeSaver({ clock });
+    expect(saver.liveEstimate()).toBeUndefined();
+  });
+
+  test("estimates a constantly focused span", async () => {
+    const { saver, clock } = await activatedFocusSaver([]);
+    clock.advance(5 * MINUTE);
+
+    expect(saver.liveEstimate(clock.wall())).toEqual({
+      focusedSeconds: 300,
+      working: false,
+      since: Math.max(BASE, dayjs(BASE).startOf("day").valueOf()),
+    });
+  });
+
+  test("counts only the focused part of a span with a blur", async () => {
+    const { saver, clock } = await activatedFocusSaver([
+      { t: BASE + 2 * MINUTE, focused: false },
+    ]);
+    clock.advance(5 * MINUTE);
+
+    expect(saver.liveEstimate(clock.wall())?.focusedSeconds).toBe(120);
+  });
+
+  test("splits a span with several transitions", async () => {
+    const { saver, clock } = await activatedFocusSaver([
+      { t: BASE + 2 * MINUTE, focused: false },
+      { t: BASE + 4 * MINUTE, focused: true },
+      { t: BASE + 4 * MINUTE + 30_000, focused: false },
+    ]);
+    clock.advance(6 * MINUTE);
+
+    expect(saver.liveEstimate(clock.wall())?.focusedSeconds).toBe(150);
+  });
+
+  test("clamps a span that started before midnight to today", async () => {
+    const beforeMidnight = dayjs("2023-11-13T23:50:00").valueOf();
+    const afterMidnight = dayjs("2023-11-14T00:10:00").valueOf();
+    const clock = fakeClock(beforeMidnight, 5_000_000_000n);
+    const { saver } = await activatedFocusSaver([], true, clock);
+    clock.advance(afterMidnight - beforeMidnight);
+
+    const estimate = saver.liveEstimate(afterMidnight);
+    expect(estimate?.since).toBe(dayjs(afterMidnight).startOf("day").valueOf());
+    expect(estimate?.focusedSeconds).toBe(600);
+  });
+
+  test("ignores wall time that passed while the machine slept", async () => {
+    const { saver, clock } = await activatedFocusSaver([]);
+    clock.suspend(10 * MINUTE);
+    clock.advance(1 * MINUTE);
+
+    expect(saver.liveEstimate(clock.wall())?.focusedSeconds).toBe(60);
+  });
+});
+
+test("the live label adds the estimate to the flushed minutes", () => {
+  expect(liveTotalLabel(60, undefined)).toBe("1h 0m");
+  expect(
+    liveTotalLabel(60, { focusedSeconds: 180, working: true, since: 0 })
+  ).toBe("1h 3m");
 });

@@ -1,7 +1,7 @@
 import dayjs from "dayjs";
 import * as vscode from "vscode";
 import { subscribe } from "../utils";
-import { StatusBarUpdater } from "../timer";
+import { RepeatingSaver, StatusBarUpdater } from "../timer";
 import { getDB } from "../db/db";
 import type { DBRowSelect } from "../db/schema";
 import { dateSetLength } from "./dateSetLength";
@@ -80,7 +80,8 @@ export function formatBreakdown(breakdown: WorkspaceBreakdown): string {
 
 export const subscribeStatusBar = async (
   updater: StatusBarUpdater,
-  context: vscode.ExtensionContext
+  context: vscode.ExtensionContext,
+  saver: RepeatingSaver
 ) => {
   const db = await getDB(context);
   const statusBarItem = vscode.window.createStatusBarItem(
@@ -93,11 +94,10 @@ export const subscribeStatusBar = async (
   let tooltipMarkdown: string | undefined;
   let accessibilityLabel: string | undefined;
 
-  const refresh = async (): Promise<string> => {
+  const refresh = async (): Promise<number> => {
     const now = dayjs();
     const rows = await db.getRows(now.startOf("day"), now);
     const breakdown = todaysBreakdown(rows, getAliases());
-    const text = minutesToString(breakdown.totalMinutes);
 
     const markdown = formatBreakdown(breakdown);
     if (markdown !== tooltipMarkdown) {
@@ -105,21 +105,28 @@ export const subscribeStatusBar = async (
       statusBarItem.tooltip = new vscode.MarkdownString(markdown);
     }
 
-    const label = `Timey Wimey: ${text} today`;
+    const label = `Timey Wimey: ${minutesToString(
+      breakdown.totalMinutes
+    )} today`;
     if (label !== accessibilityLabel) {
       accessibilityLabel = label;
       statusBarItem.accessibilityInformation = { label, role: "button" };
     }
 
-    return text;
+    return breakdown.totalMinutes;
   };
 
-  statusBarItem.text = await refresh();
+  statusBarItem.text = minutesToString(await refresh());
   statusBarItem.show();
 
   subscribe(statusBarItem, context);
   updater.statusBarItem = statusBarItem;
-  updater.getTodaysWorkFromDB = refresh;
+  updater.getTodaysFlushedMinutes = refresh;
+  updater.getLiveEstimate = () => saver.liveEstimate();
+  subscribe(
+    saver.onLiveEstimateChange(() => updater.refreshLabel()),
+    context
+  );
   const started = await updater.startTimer();
   if (started !== "started") {
     console.error("StatusBarUpdater failed to start", started);
