@@ -60,16 +60,17 @@ export function binForHistogram(
   return bins;
 }
 
+const binWindows = <const>[
+  ["months", 2.5 * 365],
+  ["weeks", 92],
+];
+
 export function getPeriodOfRange(from: dayjs.Dayjs, to: dayjs.Dayjs): Period {
-  const shortWindow = 1.5;
-  for (const era of periodsFromLargest) {
-    const length =
-      era === "weeks"
-        ? to.diff(from, "days", true) / 7
-        : to.diff(from, era);
-    if (length > shortWindow) return era;
+  const length = to.diff(from, "days", true);
+  for (const [period, limit] of binWindows) {
+    if (length > limit) return period;
   }
-  return periodsFromLargest.at(-1)!;
+  return "days";
 }
 const periodsFromLargest = <const>[
   "years",

@@ -22,15 +22,15 @@
   );
 
   const chartRows = 12;
-  const columnStride = 2;
+  const columnStride = 4;
   const dimOpacity = 0.35;
   const densityChars = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
   const rowIndexes = Array.from({ length: chartRows }, (_, index) => index);
+  const columnPadding = " ".repeat(columnStride - 1);
 
   type Cell = { char: string; dim: boolean };
   type Column = { cells: Cell[] };
 
-  let containerWidth = $state(0);
   let glyphWidth = $state(0);
   let glyphElement: HTMLSpanElement | undefined = $state();
 
@@ -81,41 +81,14 @@
     });
   };
 
-  const labelEvery = (
-    labels: string[],
-    width: number,
-    glyph: number
-  ): number => {
-    const maxLength = Math.max(...labels.map((label) => label.length));
-    if (width <= 0 || glyph <= 0) return 1;
+  const cellWidth = (glyph: number) => glyph * columnStride;
 
-    const maxLabels = Math.max(
-      1,
-      Math.floor(width / glyph / (maxLength + 1))
-    );
-    return Math.max(1, Math.ceil(labels.length / maxLabels));
-  };
+  const labelColumnLeft = (index: number, glyph: number) =>
+    index * cellWidth(glyph) + glyph / 2;
 
-  const buildLabelLines = (labels: string[], every: number): string[] => {
-    const maxLength = Math.max(...labels.map((label) => label.length));
-    const rowCount = Math.max(
-      1,
-      Math.ceil((maxLength + 1) / (columnStride * every))
-    );
-    const lines = Array.from({ length: rowCount }, () => "");
-    let shown = 0;
-
-    for (let index = 0; index < labels.length; index += every) {
-      const row = shown % rowCount;
-      const position = index * columnStride;
-      if (lines[row].length < position) {
-        lines[row] += " ".repeat(position - lines[row].length);
-      }
-      lines[row] += labels[index];
-      shown += 1;
-    }
-
-    return lines;
+  const labelRowHeight = (labels: string[], glyph: number) => {
+    const longest = Math.max(...labels.map((label) => label.length));
+    return Math.ceil(longest * glyph * 1.15) + 4;
   };
 </script>
 
@@ -127,21 +100,31 @@
   {:then data}
     {@const columns = buildColumns(data)}
     {@const labels = data.map((bucket) => bucket.label)}
-    {@const labelLines = buildLabelLines(
-      labels,
-      labelEvery(labels, containerWidth, glyphWidth)
-    )}
-    <div class="graph-container" bind:clientWidth={containerWidth}>
+    <div class="graph-container">
       <span class="glyph-measure" bind:this={glyphElement} aria-hidden="true">
         █
       </span>
       {#if columns.length > 0}
-        <pre
-          class="graph">{#each rowIndexes as rowIndex}{#each columns as column}{#if column.cells[rowIndex].dim}<span
-                class="dim"
-                style:opacity={dimOpacity}
-              >{column.cells[rowIndex].char}</span>{:else}{column.cells[rowIndex]
-                .char}{/if}{" "}{/each}{"\n"}{/each}{labelLines.join("\n")}</pre>
+        <div class="graph-body">
+          <pre
+            class="graph">{#each rowIndexes as rowIndex}{#each columns as column}{#if column.cells[rowIndex].dim}<span
+                  class="dim"
+                  style:opacity={dimOpacity}
+                >{column.cells[rowIndex].char}</span>{:else}{column.cells[rowIndex]
+                  .char}{/if}{columnPadding}{/each}{"\n"}{/each}</pre>
+          <div
+            class="x-axis"
+            style:width={`${columns.length * cellWidth(glyphWidth)}px`}
+            style:height={`${labelRowHeight(labels, glyphWidth)}px`}
+          >
+            {#each labels as label, index}
+              <span
+                class="x-label"
+                style:left={`${labelColumnLeft(index, glyphWidth)}px`}
+                title={label}>{label}</span>
+            {/each}
+          </div>
+        </div>
       {:else}
         <p class="placeholder">No data in this range.</p>
       {/if}
@@ -160,12 +143,31 @@
     overflow-x: auto;
   }
 
+  .graph-body {
+    width: max-content;
+  }
+
   .graph {
     margin: 0;
     font-family: monospace;
     line-height: 1.15;
     white-space: pre;
     color: var(--vscode-charts-blue, var(--vscode-foreground));
+  }
+
+  .x-axis {
+    position: relative;
+  }
+
+  .x-label {
+    position: absolute;
+    top: 0.3em;
+    writing-mode: vertical-rl;
+    transform: translateX(-50%) rotate(180deg);
+    white-space: nowrap;
+    line-height: 1;
+    font-size: 0.85em;
+    color: var(--vscode-descriptionForeground);
   }
 
   .glyph-measure {

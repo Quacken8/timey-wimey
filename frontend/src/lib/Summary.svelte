@@ -10,7 +10,6 @@
     topFilesData,
     branchData,
     commitData,
-    tagData,
     heatmapData,
     children,
   }: {
@@ -18,7 +17,6 @@
     topFilesData?: Promise<Record<string, number>>;
     branchData?: Promise<StatsData>;
     commitData?: Promise<StatsData>;
-    tagData?: Promise<StatsData>;
     heatmapData?: Promise<HeatmapData>;
     children: Snippet;
   } = $props();
@@ -54,37 +52,18 @@
   <p class="headline placeholder">…</p>
 {/if}
 
-{@render children()}
+<div class="graph-block">{@render children()}</div>
 
 <StatsSection title="By branch" data={branchData} />
-<StatsSection title="By next commit" data={commitData} />
-<StatsSection title="By tag" data={tagData} />
 <StatsSection
   title="Top files"
   data={topFilesStats}
-  total={false}
   shorten={basename}
 />
+<StatsSection title="By next commit" data={commitData} />
 
-<details>
-  <summary class="stat-row section-heading">
-    <span class="marker" aria-hidden="true">▸</span>
-    <span class="stat-label">Heatmap</span>
-    <span class="stat-leader" aria-hidden="true"></span>
-    <span class="stat-value">
-      {#if heatmapData}
-        {#await heatmapData}
-          …
-        {:then heatmap}
-          {heatmap.monthLabel}
-        {:catch}
-          …
-        {/await}
-      {:else}
-        …
-      {/if}
-    </span>
-  </summary>
+<section class="heatmap-section">
+  <h3 class="section-heading">Heatmap</h3>
   {#if heatmapData}
     {#await heatmapData}
       <p class="placeholder">…</p>
@@ -98,7 +77,7 @@
   {:else}
     <p class="placeholder">…</p>
   {/if}
-</details>
+</section>
 
 <style>
   .headline {
@@ -124,30 +103,20 @@
     margin: 0 0.15em;
   }
 
+  .graph-block {
+    margin: 0 0 1.4em;
+  }
+
+  .heatmap-section {
+    margin: 0 0 1.4em;
+  }
+
+  .heatmap-section .section-heading {
+    margin-top: 0;
+  }
+
   .placeholder {
     color: var(--vscode-descriptionForeground);
-    margin: 0.2em 0 0.45em 1em;
-  }
-
-  details {
-    margin: 0;
-  }
-
-  summary {
-    cursor: pointer;
-    list-style: none;
-  }
-
-  summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .marker {
-    display: inline-block;
-    flex: 0 0 1em;
-  }
-
-  details[open] .marker {
-    transform: rotate(90deg);
+    margin: 0.25em 0 0 1em;
   }
 </style>
