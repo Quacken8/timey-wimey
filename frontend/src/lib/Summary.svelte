@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { StatsData, SummaryData } from "./protocol";
+  import Heatmap from "./Heatmap.svelte";
+  import type { HeatmapData, StatsData, SummaryData } from "./protocol";
   import { basename, minutesToString } from "./format";
   import StatsSection from "./StatsSection.svelte";
 
@@ -10,6 +11,7 @@
     branchData,
     commitData,
     tagData,
+    heatmapData,
     children,
   }: {
     summaryData?: Promise<SummaryData>;
@@ -17,6 +19,7 @@
     branchData?: Promise<StatsData>;
     commitData?: Promise<StatsData>;
     tagData?: Promise<StatsData>;
+    heatmapData?: Promise<HeatmapData>;
     children: Snippet;
   } = $props();
 
@@ -63,6 +66,40 @@
   shorten={basename}
 />
 
+<details>
+  <summary class="stat-row section-heading">
+    <span class="marker" aria-hidden="true">▸</span>
+    <span class="stat-label">Heatmap</span>
+    <span class="stat-leader" aria-hidden="true"></span>
+    <span class="stat-value">
+      {#if heatmapData}
+        {#await heatmapData}
+          …
+        {:then heatmap}
+          {heatmap.monthLabel}
+        {:catch}
+          …
+        {/await}
+      {:else}
+        …
+      {/if}
+    </span>
+  </summary>
+  {#if heatmapData}
+    {#await heatmapData}
+      <p class="placeholder">…</p>
+    {:then heatmap}
+      <Heatmap {heatmap} />
+    {:catch error}
+      <p class="placeholder">
+        Error: {error instanceof Error ? error.message : String(error)}
+      </p>
+    {/await}
+  {:else}
+    <p class="placeholder">…</p>
+  {/if}
+</details>
+
 <style>
   .headline {
     margin: 0 0 0.35em;
@@ -89,5 +126,28 @@
 
   .placeholder {
     color: var(--vscode-descriptionForeground);
+    margin: 0.2em 0 0.45em 1em;
+  }
+
+  details {
+    margin: 0;
+  }
+
+  summary {
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .marker {
+    display: inline-block;
+    flex: 0 0 1em;
+  }
+
+  details[open] .marker {
+    transform: rotate(90deg);
   }
 </style>
