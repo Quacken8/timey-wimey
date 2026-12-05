@@ -28,7 +28,7 @@ export type HeatmapLegendEntry = {
 };
 
 export type HeatmapGrid = {
-  monthLabel: string;
+  spanLabel: string;
   lines: HeatmapCell[][];
   days: HeatmapDay[];
   top: HeatmapTop[];
@@ -38,25 +38,41 @@ export type HeatmapGrid = {
 
 /** Lightest character is reserved for days without tracked time. */
 const density = ["·", "░", "▒", "▓", "█"];
-const weekdays = ["M", "T", "W", "T", "F", "S", "S"];
 const palette: HeatmapPaletteColor[] = ["red", "yellow", "purple"];
 const noWorkspace = "no workspace";
+const monthColumns = 31;
+const monthLabelWidth = 7;
+const labelGap = "  ";
+const spanMonths = 6;
+
+/** Oldest first, ending with the month that contains the anchor. */
+export function heatmapMonths(anchor: dayjs.Dayjs): dayjs.Dayjs[] {
+  const last = anchor.startOf("month");
+  const months: dayjs.Dayjs[] = [];
+
+  for (let offset = spanMonths - 1; offset >= 0; offset--) {
+    months.push(last.subtract(offset, "month"));
+  }
+
+  return months;
+}
 
 /**
- * Groups the tracked rows of a month into local days with per-workspace
- * minutes. A row counts when it was working or its window was focused.
+ * Groups the tracked rows of the given months into local days with
+ * per-workspace minutes. A row counts when it was working or its window was
+ * focused.
  */
 export function buildHeatmapDays(
   rows: DBRowSelect[],
-  month: dayjs.Dayjs
+  months: dayjs.Dayjs[]
 ): HeatmapDay[] {
-  const monthKey = month.format("YYYY-MM");
+  const monthKeys = new Set(months.map((month) => month.format("YYYY-MM")));
   const byDay = new Map<string, HeatmapDay>();
 
   for (const row of rows) {
     if (!row.working && !row.window_focused) continue;
     const date = dayjs(row.date);
-    if (date.format("YYYY-MM") !== monthKey) continue;
+    if (!monthKeys.has(date.format("YYYY-MM"))) continue;
 
     const dayKey = date.format("YYYY-MM-DD");
     const day = byDay.get(dayKey) ?? {
@@ -130,55 +146,81 @@ function cellForDay(
   return { char: density[level], color: colorForDay(day, top) };
 }
 
+function labelCells(label: string): HeatmapCell[] {
+  return [...label.padEnd(monthLabelWidth), ...labelGap].map((char) => ({
+    char,
+    color: "none",
+  }));
+}
+
+function spanLabelFor(months: dayjs.Dayjs[]): string {
+  if (months.length === 0) return "";
+  const first = months[0];
+  const last = months[months.length - 1];
+
+  if (first.year() === last.year()) {
+    return `${first.format("MMM")} – ${last.format("MMM YYYY")}`;
+  }
+
+  return `${first.format("MMM YYYY")} – ${last.format("MMM YYYY")}`;
+}
+
 /**
- * Builds an ascii month grid: one column per week, one row per weekday
- * (Monday first). Cell density is the day's tracked minutes relative to the
- * busiest day of that month; cell color is the day's dominant workspace when
- * that workspace is one of the month's top three and leads by 1.3x.
+ * Builds an ascii heatmap with one row per month and one column per day of
+ * the month, oldest month first. Cell density is the day's tracked minutes
+ * relative to the busiest day of its own month; cell color is the day's
+ * dominant workspace when that workspace is one of the span's top three and
+ * leads by 1.3x.
  */
 export function heatmapGrid(
   days: HeatmapDay[],
-  month: dayjs.Dayjs
+  months: dayjs.Dayjs[]
 ): HeatmapGrid {
-  const first = month.startOf("month");
-  const daysInMonth = first.daysInMonth();
-  const busiest = Math.max(0, ...days.map((day) => day.totalMinutes));
-  const top = topWorkspaces(days);
+  const monthKeys = new Set(months.map((month) => month.format("YYYY-MM")));
+  const spanDays = days.filter((day) =>
+    monthKeys.has(day.dayKey.slice(0, 7))
+  );
+  const top = topWorkspaces(spanDays);
+
+  const daysByMonth = new Map<string, HeatmapDay[]>();
+  for (const day of spanDays) {
+    const monthKey = day.dayKey.slice(0, 7);
+    const bucket = daysByMonth.get(monthKey) ?? [];
+    bucket.push(day);
+    daysByMonth.set(monthKey, bucket);
+  }
 
   const cellByDay = new Map<string, HeatmapCell>();
-  for (const day of days) {
-    cellByDay.set(day.dayKey, cellForDay(day, top, busiest));
+  for (const month of months) {
+    const monthDays = daysByMonth.get(month.format("YYYY-MM")) ?? [];
+    const busiest = Math.max(0, ...monthDays.map((day) => day.totalMinutes));
+
+    for (const day of monthDays) {
+      cellByDay.set(day.dayKey, cellForDay(day, top, busiest));
+    }
   }
 
   let neutralMinutes = 0;
-  for (const day of days) {
+  for (const day of spanDays) {
     if (cellByDay.get(day.dayKey)?.color === "neutral") {
       neutralMinutes += day.totalMinutes;
     }
   }
 
-  // Monday-first offset of the first day of the month.
-  const offset = (first.day() + 6) % 7;
-  const columns = Math.ceil((offset + daysInMonth) / 7);
+  const lines = months.map((month) => {
+    const first = month.startOf("month");
+    const daysInMonth = first.daysInMonth();
+    const cells = labelCells(first.format("YYYY-MM"));
 
-  const lines = weekdays.map((weekday, row) => {
-    const cells: HeatmapCell[] = [
-      { char: weekday, color: "none" },
-      { char: " ", color: "none" },
-    ];
-
-    for (let column = 0; column < columns; column++) {
-      if (column > 0) cells.push({ char: " ", color: "none" });
-      const dayNumber = column * 7 + row - offset + 1;
-      if (dayNumber < 1 || dayNumber > daysInMonth) {
+    for (let dayNumber = 1; dayNumber <= monthColumns; dayNumber++) {
+      if (dayNumber > daysInMonth) {
         cells.push({ char: " ", color: "none" });
         continue;
       }
       const dayKey = first.date(dayNumber).format("YYYY-MM-DD");
-      cells.push(cellByDay.get(dayKey) ?? cellForDay(undefined, top, busiest));
+      cells.push(cellByDay.get(dayKey) ?? { char: density[0], color: "none" });
     }
 
-    while (cells.at(-1)?.char === " ") cells.pop();
     return cells;
   });
 
@@ -196,9 +238,9 @@ export function heatmapGrid(
   }
 
   return {
-    monthLabel: first.format("MMMM YYYY"),
+    spanLabel: spanLabelFor(months),
     lines,
-    days,
+    days: spanDays,
     top,
     neutralMinutes,
     legend,
