@@ -56,7 +56,9 @@ export function setTimerSettingsAndSubscribe(
 
     const firstNewSubscription = context.subscriptions.length;
     repeatingSaver.checkers = [
-      ...defaultCheckers.map((setup) => setup(context)),
+      ...defaultCheckers.map((setup) =>
+        setup(context, () => repeatingSaver.notifyLiveEstimate())
+      ),
       tagChecker,
     ];
     checkerSubscriptions = context.subscriptions.splice(firstNewSubscription);

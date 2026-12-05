@@ -33,16 +33,18 @@ export type TimeEntry = {
 };
 
 /** Sets up a checker that checks whether the user has worked in the last cycle */
-export const workingCheckerSetup: CheckerSetuper = (context) => {
+export const workingCheckerSetup: CheckerSetuper = (context, notify) => {
   let working: boolean = false;
   subscribe(
     vscode.workspace.onDidChangeTextDocument((event) => {
-      if (event.contentChanges.length > 0) working = true;
+      if (event.contentChanges.length === 0) return;
+      working = true;
+      if (vscode.window.state.focused) notify?.();
     }),
     context
   );
 
-  return async () => {
+  const check: Checker = async () => {
     const wasWorking = working;
     working = false;
     return {
@@ -50,20 +52,23 @@ export const workingCheckerSetup: CheckerSetuper = (context) => {
       value: wasWorking,
     };
   };
+  check.estimate = () => [{ key: "working", value: working }];
+  return check;
 };
 
 /** Sets up a checker that measures how long the window was focused during the
  * flushed span, and whether it was focused at any point of it */
-export const windowsFocusedCheckerSetup: CheckerSetuper = (context) => {
+export const windowsFocusedCheckerSetup: CheckerSetuper = (context, notify) => {
   let transitions: FocusTransition[] = [];
   let focusedAtStart: boolean = vscode.window.state.focused;
   subscribe(
     vscode.window.onDidChangeWindowState((event) => {
       transitions.push({ t: Date.now(), focused: event.focused });
+      if (event.focused) notify?.();
     }),
     context
   );
-  return async (span) => {
+  const check: Checker = async (span) => {
     const focusedSeconds = focusedSecondsBetween(
       transitions,
       span.start,
@@ -83,6 +88,18 @@ export const windowsFocusedCheckerSetup: CheckerSetuper = (context) => {
       },
     ];
   };
+  check.estimate = (span) => [
+    {
+      key: "focused_seconds",
+      value: focusedSecondsBetween(
+        transitions,
+        span.start,
+        span.end,
+        focusStateAt(transitions, span.start, focusedAtStart)
+      ),
+    },
+  ];
+  return check;
 };
 
 /** Checks what is the root of the current workspace */

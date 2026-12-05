@@ -7,6 +7,13 @@ import {
   reconcileSpan,
   writeFlushState,
 } from "./flushState";
+import { minutesToString } from "./ui/parseForUI";
+
+export type LiveEstimate = {
+  focusedSeconds: number;
+  working: boolean;
+  since: number;
+};
 
 interface Readable<T> {
   get(): T;
@@ -121,6 +128,7 @@ export class RepeatingSaver {
   readonly #sessionId = `${Date.now().toString(36)}-${Math.random()
     .toString(36)
     .slice(2)}`;
+  readonly #liveListeners = new Set<() => void>();
   #previousFlushWall?: number;
   #previousFlushMono?: bigint;
   #activated = false;
@@ -128,6 +136,50 @@ export class RepeatingSaver {
 
   constructor({ clock }: { clock?: Clock } = {}) {
     this.#clock = clock ?? systemClock;
+  }
+
+  onLiveEstimateChange(listener: () => void): { dispose(): void } {
+    this.#liveListeners.add(listener);
+    return {
+      dispose: () => {
+        this.#liveListeners.delete(listener);
+      },
+    };
+  }
+
+  notifyLiveEstimate(): void {
+    for (const listener of [...this.#liveListeners]) listener();
+  }
+
+  /** Display-only estimate of the unflushed tail, split at the local midnight so
+   * it never covers flushed rows from today. The length comes from the smaller
+   * of the wall and monotonic deltas, so sleep does not inflate it. */
+  liveEstimate(nowWall: number = Date.now()): LiveEstimate | undefined {
+    const start = this.#previousFlushWall;
+    const startMono = this.#previousFlushMono;
+    if (start === undefined || startMono === undefined) return undefined;
+
+    const since = Math.max(start, dayjs(nowWall).startOf("day").valueOf());
+    const wallElapsed = nowWall - start;
+    const monoElapsed = Number(this.#clock.mono() - startMono);
+    const awake = Math.max(0, Math.min(wallElapsed, monoElapsed));
+    const end = since + Math.max(0, awake - (since - start));
+    const span = { start: since, end };
+    const outputs = this.checkers.flatMap((checker) =>
+      checker.estimate === undefined ? [] : checker.estimate(span)
+    );
+
+    let focusedSeconds = 0;
+    let working = false;
+    for (const output of outputs) {
+      if (output.key === "focused_seconds") {
+        focusedSeconds = output.value;
+      } else if (output.key === "working") {
+        working = output.value;
+      }
+    }
+
+    return { focusedSeconds, working, since };
   }
 
   /** Sets the baseline for measured intervals, reconciling the unflushed tail
@@ -308,17 +360,38 @@ export class RepeatingSaver {
   }
 }
 
+export function liveTotalLabel(
+  flushedMinutes: number,
+  estimate: LiveEstimate | undefined
+): string {
+  const liveMinutes =
+    estimate === undefined ? 0 : estimate.focusedSeconds / 60;
+  return minutesToString(flushedMinutes + liveMinutes);
+}
+
 export class StatusBarUpdater {
   interval = 1 * 1000 * 60;
   timer?: Timer;
   statusBarItem?: vscode.StatusBarItem;
-  getTodaysWorkFromDB?: () => Promise<string>;
+  getTodaysFlushedMinutes?: () => Promise<number>;
+  getLiveEstimate?: () => LiveEstimate | undefined;
+
+  #flushedMinutes = 0;
 
   constructor() {}
 
+  refreshLabel(): void {
+    const statusBarItem = this.statusBarItem;
+    if (statusBarItem === undefined) return;
+    const text = liveTotalLabel(this.#flushedMinutes, this.getLiveEstimate?.());
+    if (statusBarItem.text !== text) {
+      statusBarItem.text = text;
+    }
+  }
+
   async startTimer(): Promise<
     | "started"
-    | { missing: "statusBarItem" | "interval" | "getTodaysWorkFromDB" }
+    | { missing: "statusBarItem" | "interval" | "getTodaysFlushedMinutes" }
   > {
     if (this.statusBarItem === undefined) {
       return { missing: "statusBarItem" };
@@ -326,27 +399,23 @@ export class StatusBarUpdater {
     if (this.interval === undefined) {
       return { missing: "interval" };
     }
-    if (this.getTodaysWorkFromDB === undefined) {
-      return { missing: "getTodaysWorkFromDB" };
+    if (this.getTodaysFlushedMinutes === undefined) {
+      return { missing: "getTodaysFlushedMinutes" };
     }
 
-    const updateText = async () => {
-      if (this.statusBarItem === undefined) return;
-      const text = await (
-        this.getTodaysWorkFromDB ?? (() => "getTodaysWorkFromDB undefined!")
-      )();
-      if (this.statusBarItem.text !== text) {
-        this.statusBarItem.text = text;
-      }
+    const getTodaysFlushedMinutes = this.getTodaysFlushedMinutes;
+    const updateFromDB = async () => {
+      this.#flushedMinutes = await getTodaysFlushedMinutes();
+      this.refreshLabel();
     };
 
     this.timer = new Timer({
       interval: this.interval,
       repeating: true,
-      callback: updateText,
+      callback: updateFromDB,
     });
     this.timer.start();
-    updateText();
+    updateFromDB();
     return "started";
   }
 

@@ -11,7 +11,7 @@ export async function activate(context: vscode.ExtensionContext) {
     setTimerSettingsAndSubscribe(repeatingSaver, context)
   );
   registerCommands(context);
-  await subscribeStatusBar(statusBarUpdater, context);
+  await subscribeStatusBar(statusBarUpdater, context, repeatingSaver);
 }
 
 export function deactivate() {
