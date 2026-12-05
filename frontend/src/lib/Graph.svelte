@@ -22,7 +22,8 @@
   );
 
   const chartRows = 12;
-  const columnStride = 4;
+  const columnStride = 3;
+  const labelFontScale = 0.85;
   const dimOpacity = 0.35;
   const densityChars = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
   const rowIndexes = Array.from({ length: chartRows }, (_, index) => index);
@@ -86,10 +87,16 @@
   const labelColumnLeft = (index: number, glyph: number) =>
     index * cellWidth(glyph) + glyph / 2;
 
-  const labelRowHeight = (labels: string[], glyph: number) => {
-    const longest = Math.max(...labels.map((label) => label.length));
-    return Math.ceil(longest * glyph * 1.15) + 4;
-  };
+  const longestLabel = (labels: string[]) =>
+    Math.max(...labels.map((label) => label.length));
+
+  const labelRowHeight = (labels: string[], glyph: number) =>
+    Math.ceil(
+      (longestLabel(labels) + 1) * glyph * labelFontScale * Math.SQRT1_2
+    ) + 10;
+
+  const labelLeftPad = (labels: string[], glyph: number) =>
+    Math.ceil(longestLabel(labels) * glyph * labelFontScale * Math.SQRT1_2);
 </script>
 
 {#if graphData === undefined}
@@ -105,7 +112,10 @@
         █
       </span>
       {#if columns.length > 0}
-        <div class="graph-body">
+        <div
+          class="graph-body"
+          style:padding-left={`${labelLeftPad(labels, glyphWidth)}px`}
+        >
           <pre
             class="graph">{#each rowIndexes as rowIndex}{#each columns as column}{#if column.cells[rowIndex].dim}<span
                   class="dim"
@@ -162,10 +172,11 @@
   .x-label {
     position: absolute;
     top: 0.3em;
-    writing-mode: vertical-rl;
-    transform: translateX(-50%) rotate(180deg);
+    transform: translateX(-100%) rotate(-45deg);
+    transform-origin: top right;
     white-space: nowrap;
     line-height: 1;
+    font-family: monospace;
     font-size: 0.85em;
     color: var(--vscode-descriptionForeground);
   }

@@ -156,7 +156,7 @@
     margin: 0;
     padding: 0;
     text-wrap: nowrap;
-    max-height: 14em;
+    max-height: 45vh;
     overflow-x: hidden;
     overflow-y: auto;
   }
