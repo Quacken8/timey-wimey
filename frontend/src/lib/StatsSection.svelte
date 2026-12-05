@@ -5,12 +5,10 @@
   let {
     title,
     data,
-    total = true,
     shorten,
   }: {
     title: string;
     data?: Promise<StatsData>;
-    total?: boolean;
     shorten?: (label: string) => string;
   } = $props();
 
@@ -19,30 +17,10 @@
       entries.filter((entry) => Math.round(entry.minutes) > 0)
     )
   );
-
-  const sum = (entries: StatsData) =>
-    entries.reduce((totalMinutes, entry) => totalMinutes + entry.minutes, 0);
 </script>
 
-<details>
-  <summary class="stat-row section-heading">
-    <span class="marker" aria-hidden="true">▸</span>
-    <span class="stat-label">{title}</span>
-    <span class="stat-leader" aria-hidden="true"></span>
-    <span class="stat-value">
-      {#if visibleData}
-        {#await visibleData}
-          …
-        {:then entries}
-          {entries.length} · {total ? minutesToString(sum(entries)) : "—"}
-        {:catch}
-          …
-        {/await}
-      {:else}
-        …
-      {/if}
-    </span>
-  </summary>
+<section class="stats-section">
+  <h3 class="section-heading">{title}</h3>
 
   {#if visibleData}
     {#await visibleData}
@@ -71,34 +49,20 @@
   {:else}
     <p class="placeholder">…</p>
   {/if}
-</details>
+</section>
 
 <style>
-  details {
-    margin: 0;
+  .stats-section {
+    margin: 0 0 1.4em;
   }
 
-  summary {
-    cursor: pointer;
-    list-style: none;
-  }
-
-  summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .marker {
-    display: inline-block;
-    flex: 0 0 1em;
-  }
-
-  details[open] .marker {
-    transform: rotate(90deg);
+  .stats-section .section-heading {
+    margin-top: 0;
   }
 
   .list {
     list-style: none;
-    margin: 0.15em 0 0.45em;
+    margin: 0.25em 0 0;
     padding: 0 0 0 1em;
     min-width: 0;
   }
@@ -108,7 +72,7 @@
   }
 
   .placeholder {
-    margin: 0.2em 0 0.45em 1em;
+    margin: 0.25em 0 0 1em;
     color: var(--vscode-descriptionForeground);
   }
 </style>

@@ -156,7 +156,9 @@
     margin: 0;
     padding: 0;
     text-wrap: nowrap;
-    overflow: hidden;
+    max-height: 14em;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
   .row {

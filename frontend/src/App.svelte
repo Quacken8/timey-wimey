@@ -8,7 +8,6 @@
     getHeatmap,
     getSavedState,
     getSummary,
-    getTagStats,
     getTopFiles,
     saveState,
   } from "./lib/backendAsker";
@@ -38,7 +37,6 @@
   );
   let branchData = $state<Promise<StatsData> | undefined>(undefined);
   let commitData = $state<Promise<StatsData> | undefined>(undefined);
-  let tagData = $state<Promise<StatsData> | undefined>(undefined);
   let heatmapData = $state<Promise<HeatmapData> | undefined>(undefined);
 
   $effect(() => {
@@ -53,7 +51,6 @@
     summaryData = getSummary(from, to, workspaces);
     branchData = getBranchStats(from, to, workspaces);
     commitData = getCommitStats(from, to, workspaces);
-    tagData = getTagStats(from, to, workspaces);
     heatmapData = getHeatmap(from, to, workspaces);
   });
 
@@ -81,7 +78,6 @@
         {topFilesData}
         {branchData}
         {commitData}
-        {tagData}
         {heatmapData}
       >
         <Graph {selectedRange} {selectedWorkspaces} />
