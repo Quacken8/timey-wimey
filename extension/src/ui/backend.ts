@@ -10,7 +10,7 @@ import type { StatsEntry } from "./gitStats";
 import { workspaceStats } from "./workspaceStats";
 import { binForHistogram } from "./histogramBinner";
 import type { HistogramData } from "./histogramBinner";
-import { buildHeatmapDays, heatmapGrid } from "./heatmapGrid";
+import { buildHeatmapDays, heatmapGrid, heatmapMonths } from "./heatmapGrid";
 import type { HeatmapGrid } from "./heatmapGrid";
 import type { CheckerOutput } from "../types";
 import { MAX_TAG_LENGTH } from "../sessionTag";
@@ -313,16 +313,12 @@ export function registerApiReplies(
           break;
         }
         case "heatmap": {
-          const from = dayjs(message.from);
-          const to = dayjs(message.to);
-          // Ranges from the date buttons end at midnight of the next period,
-          // so step back a millisecond before picking the month to show.
-          const anchor = to.isAfter(from) ? to.subtract(1, "millisecond") : to;
-          const month = anchor.startOf("month");
-          const monthEnd = month.endOf("month");
-          const rows = await db.getRows(month, monthEnd, message.workspaces);
+          const months = heatmapMonths(dayjs());
+          const from = months[0];
+          const to = months[months.length - 1].endOf("month");
+          const rows = await db.getRows(from, to, message.workspaces);
           reply({
-            ...heatmapGrid(buildHeatmapDays(rows, month), month),
+            ...heatmapGrid(buildHeatmapDays(rows, months), months),
             aliases: getAliases(),
           });
           break;

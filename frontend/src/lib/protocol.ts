@@ -36,7 +36,7 @@ export type HeatmapLegendEntry = {
 };
 
 export type HeatmapData = {
-  monthLabel: string;
+  spanLabel: string;
   lines: HeatmapCell[][];
   days: HeatmapDay[];
   top: HeatmapTop[];

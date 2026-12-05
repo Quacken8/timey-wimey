@@ -14,7 +14,7 @@
   };
 </script>
 
-<h2>{heatmap.monthLabel}</h2>
+<h2>{heatmap.spanLabel}</h2>
 <pre class="heatmap">{#each heatmap.lines as line, rowIndex}{#each line as cell}<span class:c-red={cell.color === "red"} class:c-yellow={cell.color === "yellow"} class:c-purple={cell.color === "purple"} class:c-neutral={cell.color === "neutral"}>{cell.char}</span>{/each}{#if rowIndex < heatmap.lines.length - 1}{"\n"}{/if}{/each}</pre>
 {#if heatmap.legend.length > 0}
   <ul class="legend">
@@ -35,6 +35,7 @@
     line-height: 1;
     white-space: pre;
     margin: 0;
+    overflow-x: auto;
     color: var(--vscode-descriptionForeground, var(--vscode-foreground));
   }
 
