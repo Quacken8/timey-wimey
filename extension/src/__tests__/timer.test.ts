@@ -9,13 +9,20 @@ import os from "node:os";
 import path from "node:path";
 import dayjs from "dayjs";
 import { liveTotalLabel, RepeatingSaver } from "../timer";
-import { writeFlushState } from "../flushState";
+import {
+  CLOCK_TOLERANCE_MS,
+  readFlushState,
+  writeFlushState,
+} from "../flushState";
 import type { Checker, CheckerOutput } from "../types";
 import { focusedSecondsBetween } from "../focus";
 
 const MINUTE = 60_000;
 const INTERVAL = 15 * MINUTE;
 const SLACK = 120_000;
+const NANOS_PER_MS = 1_000_000n;
+const START_MONO = 5_000n * NANOS_PER_MS;
+const msToNano = (ms: number) => BigInt(ms) * NANOS_PER_MS;
 
 const temporaryFolders: string[] = [];
 
@@ -39,7 +46,7 @@ function fakeClock(wall: number, mono: bigint) {
     mono: () => currentMono,
     advance(ms: number) {
       currentWall += ms;
-      currentMono += BigInt(ms);
+      currentMono += msToNano(ms);
     },
     suspend(ms: number) {
       currentWall += ms;
@@ -105,7 +112,7 @@ function focusEstimate(
 const BASE = 1_700_000_000_000;
 
 test("writes the measured interval of the flushed span", async () => {
-  const clock = fakeClock(1_700_000_000_000, 5_000_000_000n);
+  const clock = fakeClock(1_700_000_000_000, START_MONO);
   const { saver, rows } = makeSaver({ clock });
   await saver.activate();
   clock.advance(INTERVAL + 3_000);
@@ -122,7 +129,7 @@ test("writes the measured interval of the flushed span", async () => {
 });
 
 test("bills a span of exactly interval plus slack and drops anything longer", async () => {
-  const allowedClock = fakeClock(1_700_000_000_000, 5_000_000_000n);
+  const allowedClock = fakeClock(1_700_000_000_000, START_MONO);
   const allowed = makeSaver({ clock: allowedClock });
   await allowed.saver.activate();
   allowedClock.advance(INTERVAL + SLACK);
@@ -130,7 +137,7 @@ test("bills a span of exactly interval plus slack and drops anything longer", as
   expect(allowed.rows).toHaveLength(1);
   expect(numberValue(allowed.rows[0], "interval_minutes")).toBeCloseTo(17, 5);
 
-  const droppedClock = fakeClock(1_700_000_000_000, 5_000_000_000n);
+  const droppedClock = fakeClock(1_700_000_000_000, START_MONO);
   const dropped = makeSaver({ clock: droppedClock });
   await dropped.saver.activate();
   droppedClock.advance(INTERVAL + SLACK + 1);
@@ -139,7 +146,7 @@ test("bills a span of exactly interval plus slack and drops anything longer", as
 });
 
 test("a dropped gap starts the next span fresh", async () => {
-  const clock = fakeClock(1_700_000_000_000, 5_000_000_000n);
+  const clock = fakeClock(1_700_000_000_000, START_MONO);
   const { saver, rows } = makeSaver({ clock });
   await saver.activate();
 
@@ -156,7 +163,7 @@ test("a dropped gap starts the next span fresh", async () => {
 test("deactivate flushes the final partial span synchronously", async () => {
   const folder = temporaryFolder();
   const statePath = path.join(folder, "state.json");
-  const clock = fakeClock(1_700_000_000_000, 5_000_000_000n);
+  const clock = fakeClock(1_700_000_000_000, START_MONO);
   const { saver, rows, syncRows } = makeSaver({ clock, statePath });
   await saver.activate();
   clock.advance(3 * MINUTE + 20_000);
@@ -174,7 +181,7 @@ test("deactivate flushes the final partial span synchronously", async () => {
 });
 
 test("deactivate without an activated baseline writes nothing", () => {
-  const clock = fakeClock(1_700_000_000_000, 5_000_000_000n);
+  const clock = fakeClock(1_700_000_000_000, START_MONO);
   const { saver, syncRows } = makeSaver({ clock });
   saver.dispose();
   expect(syncRows).toHaveLength(0);
@@ -184,7 +191,7 @@ test("activate backfills the unflushed tail of a previous session", async () => 
   const folder = temporaryFolder();
   const statePath = path.join(folder, "state.json");
   const lastFlushWall = 1_700_000_000_000;
-  const lastFlushMono = 5_000_000_000;
+  const lastFlushMono = 5_000;
   writeFlushState(statePath, {
     lastFlushWall,
     lastFlushMono,
@@ -193,7 +200,10 @@ test("activate backfills the unflushed tail of a previous session", async () => 
     sessionId: "previous-session",
   });
 
-  const clock = fakeClock(lastFlushWall + 40_000, BigInt(lastFlushMono) + 40_000n);
+  const clock = fakeClock(
+    lastFlushWall + 40_000,
+    msToNano(lastFlushMono) + msToNano(40_000)
+  );
   const { saver, rows, syncRows } = makeSaver({ clock, statePath });
   await saver.activate(lastFlushWall + 40_000, clock.mono(), lastFlushWall + 40_000);
 
@@ -211,7 +221,7 @@ test("the backfill is clamped to the extension host start", async () => {
   const folder = temporaryFolder();
   const statePath = path.join(folder, "state.json");
   const lastFlushWall = 1_700_000_000_000;
-  const lastFlushMono = 5_000_000_000;
+  const lastFlushMono = 5_000;
   writeFlushState(statePath, {
     lastFlushWall,
     lastFlushMono,
@@ -221,7 +231,7 @@ test("the backfill is clamped to the extension host start", async () => {
   });
 
   const now = lastFlushWall + 60_000;
-  const clock = fakeClock(now, BigInt(lastFlushMono) + 60_000n);
+  const clock = fakeClock(now, msToNano(lastFlushMono) + msToNano(60_000));
   const { saver, rows } = makeSaver({ clock, statePath });
   await saver.activate(now, clock.mono(), now - 10_000);
 
@@ -234,7 +244,7 @@ test("activate does not reconcile when the machine was suspended", async () => {
   const folder = temporaryFolder();
   const statePath = path.join(folder, "state.json");
   const lastFlushWall = 1_700_000_000_000;
-  const lastFlushMono = 5_000_000_000;
+  const lastFlushMono = 5_000;
   writeFlushState(statePath, {
     lastFlushWall,
     lastFlushMono,
@@ -243,7 +253,10 @@ test("activate does not reconcile when the machine was suspended", async () => {
     sessionId: "previous-session",
   });
 
-  const clock = fakeClock(lastFlushWall + 60_000, BigInt(lastFlushMono) + 10_000n);
+  const clock = fakeClock(
+    lastFlushWall + 60_000,
+    msToNano(lastFlushMono) + msToNano(10_000)
+  );
   const { saver, rows } = makeSaver({ clock, statePath });
   await saver.activate(lastFlushWall + 60_000, clock.mono(), lastFlushWall + 60_000);
 
@@ -254,7 +267,7 @@ test("activate does not reconcile a tail that is older than the gap limit", asyn
   const folder = temporaryFolder();
   const statePath = path.join(folder, "state.json");
   const lastFlushWall = 1_700_000_000_000;
-  const lastFlushMono = 5_000_000_000;
+  const lastFlushMono = 5_000;
   writeFlushState(statePath, {
     lastFlushWall,
     lastFlushMono,
@@ -265,7 +278,7 @@ test("activate does not reconcile a tail that is older than the gap limit", asyn
 
   const clock = fakeClock(
     lastFlushWall + INTERVAL + SLACK + 1,
-    BigInt(lastFlushMono) + BigInt(INTERVAL + SLACK + 1)
+    msToNano(lastFlushMono) + msToNano(INTERVAL + SLACK + 1)
   );
   const { saver, rows } = makeSaver({ clock, statePath });
   await saver.activate(
@@ -280,7 +293,7 @@ test("activate does not reconcile a tail that is older than the gap limit", asyn
 test("activate does not flush twice for the same instance", async () => {
   const folder = temporaryFolder();
   const statePath = path.join(folder, "state.json");
-  const clock = fakeClock(1_700_000_000_000, 5_000_000_000n);
+  const clock = fakeClock(1_700_000_000_000, START_MONO);
   const { saver, rows } = makeSaver({ clock, statePath });
 
   await saver.activate();
@@ -294,7 +307,7 @@ describe("liveEstimate", () => {
   async function activatedFocusSaver(
     transitions: { t: number; focused: boolean }[],
     focusedAtStart = true,
-    clock = fakeClock(BASE, 5_000_000_000n)
+    clock = fakeClock(BASE, START_MONO)
   ) {
     const made = makeSaver({ clock });
     await made.saver.activate();
@@ -303,7 +316,7 @@ describe("liveEstimate", () => {
   }
 
   test("has no estimate before the saver is activated", () => {
-    const clock = fakeClock(BASE, 5_000_000_000n);
+    const clock = fakeClock(BASE, START_MONO);
     const { saver } = makeSaver({ clock });
     expect(saver.liveEstimate()).toBeUndefined();
   });
@@ -342,7 +355,7 @@ describe("liveEstimate", () => {
   test("clamps a span that started before midnight to today", async () => {
     const beforeMidnight = dayjs("2023-11-13T23:50:00").valueOf();
     const afterMidnight = dayjs("2023-11-14T00:10:00").valueOf();
-    const clock = fakeClock(beforeMidnight, 5_000_000_000n);
+    const clock = fakeClock(beforeMidnight, START_MONO);
     const { saver } = await activatedFocusSaver([], true, clock);
     clock.advance(afterMidnight - beforeMidnight);
 
@@ -353,6 +366,120 @@ describe("liveEstimate", () => {
 
   test("ignores wall time that passed while the machine slept", async () => {
     const { saver, clock } = await activatedFocusSaver([]);
+    clock.suspend(10 * MINUTE);
+    clock.advance(1 * MINUTE);
+
+    expect(saver.liveEstimate(clock.wall())?.focusedSeconds).toBe(60);
+  });
+});
+
+describe("nanosecond monotonic clock", () => {
+  test("bills a normal five minute span", async () => {
+    const clock = fakeClock(BASE, START_MONO);
+    const { saver, rows } = makeSaver({ clock });
+    await saver.activate();
+    clock.advance(5 * MINUTE);
+    await saver.flush();
+
+    expect(rows).toHaveLength(1);
+    expect(numberValue(rows[0], "interval_minutes")).toBeCloseTo(5, 5);
+  });
+
+  test("does not bill a span whose wall clock outran the monotonic clock", async () => {
+    const clock = fakeClock(BASE, START_MONO);
+    const { saver, rows } = makeSaver({ clock });
+    await saver.activate();
+    clock.suspend(2 * 60 * MINUTE);
+    clock.advance(1 * MINUTE);
+    await saver.flush();
+
+    expect(rows).toHaveLength(0);
+  });
+
+  test("persists the monotonic clock in milliseconds", async () => {
+    const folder = temporaryFolder();
+    const statePath = path.join(folder, "state.json");
+    const clock = fakeClock(BASE, START_MONO);
+    const { saver } = makeSaver({ clock, statePath });
+    await saver.activate();
+
+    expect(readFlushState(statePath)?.lastFlushMono).toBeCloseTo(5_000, 3);
+  });
+
+  test("reconciles clocks that agree within the tolerance", async () => {
+    const folder = temporaryFolder();
+    const statePath = path.join(folder, "state.json");
+    const lastFlushWall = BASE;
+    const lastFlushMono = 5_000;
+    writeFlushState(statePath, {
+      lastFlushWall,
+      lastFlushMono,
+      writeInterval: INTERVAL,
+      focused: true,
+      sessionId: "previous-session",
+    });
+
+    const nowWall = lastFlushWall + 60_000;
+    const clock = fakeClock(
+      nowWall,
+      msToNano(lastFlushMono) + msToNano(60_000 - CLOCK_TOLERANCE_MS)
+    );
+    const { saver, rows } = makeSaver({ clock, statePath });
+    await saver.activate(nowWall, clock.mono(), nowWall);
+
+    expect(rows).toHaveLength(1);
+    expect(numberValue(rows[0], "interval_minutes")).toBeCloseTo(1, 5);
+  });
+
+  test("rejects clocks that diverge beyond the tolerance", async () => {
+    const folder = temporaryFolder();
+    const statePath = path.join(folder, "state.json");
+    const lastFlushWall = BASE;
+    const lastFlushMono = 5_000;
+    writeFlushState(statePath, {
+      lastFlushWall,
+      lastFlushMono,
+      writeInterval: INTERVAL,
+      focused: true,
+      sessionId: "previous-session",
+    });
+
+    const nowWall = lastFlushWall + 60_000;
+    const clock = fakeClock(
+      nowWall,
+      msToNano(lastFlushMono) + msToNano(60_000 - CLOCK_TOLERANCE_MS - 1)
+    );
+    const { saver, rows } = makeSaver({ clock, statePath });
+    await saver.activate(nowWall, clock.mono(), nowWall);
+
+    expect(rows).toHaveLength(0);
+  });
+
+  test("does not reconcile a state file written in nanoseconds", async () => {
+    const folder = temporaryFolder();
+    const statePath = path.join(folder, "state.json");
+    const lastFlushWall = BASE;
+    writeFlushState(statePath, {
+      lastFlushWall,
+      lastFlushMono: Number(START_MONO),
+      writeInterval: INTERVAL,
+      focused: true,
+      sessionId: "previous-session",
+    });
+
+    const nowWall = lastFlushWall + 60_000;
+    const clock = fakeClock(nowWall, START_MONO + msToNano(60_000));
+    const { saver, rows } = makeSaver({ clock, statePath });
+    await saver.activate(nowWall, clock.mono(), nowWall);
+
+    expect(rows).toHaveLength(0);
+  });
+
+  test("clamps the live estimate to the monotonic clock across a sleep", async () => {
+    const clock = fakeClock(BASE, START_MONO);
+    const { saver } = makeSaver({ clock });
+    await saver.activate();
+    saver.checkers = [focusEstimate([], true)];
     clock.suspend(10 * MINUTE);
     clock.advance(1 * MINUTE);
 
