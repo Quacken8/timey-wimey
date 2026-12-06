@@ -5,6 +5,7 @@ export const CLOCK_TOLERANCE_MS = 2_000;
 
 export type FlushState = {
   lastFlushWall: number;
+  /** Monotonic clock reading in milliseconds. */
   lastFlushMono: number;
   writeInterval: number;
   focused: boolean;
@@ -13,6 +14,10 @@ export type FlushState = {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
+
+/** Milliseconds in a monotonic clock reading or delta measured in nanoseconds. */
+export const monoToMs = (nanoseconds: bigint): number =>
+  Number(nanoseconds) / 1e6;
 
 export function readFlushState(path: string): FlushState | undefined {
   let parsed: unknown;
@@ -28,7 +33,7 @@ export function readFlushState(path: string): FlushState | undefined {
     typeof lastFlushWall !== "number" ||
     !Number.isFinite(lastFlushWall) ||
     typeof lastFlushMono !== "number" ||
-    !Number.isInteger(lastFlushMono) ||
+    !Number.isFinite(lastFlushMono) ||
     typeof writeInterval !== "number" ||
     !Number.isFinite(writeInterval) ||
     typeof focused !== "boolean" ||
@@ -63,8 +68,8 @@ export function reconcileSpan(
   const elapsedWall = nowWall - state.lastFlushWall;
   if (elapsedWall <= 0) return undefined;
   if (elapsedWall > state.writeInterval + GAP_SLACK_MS) return undefined;
-  const elapsedMono = nowMono - BigInt(state.lastFlushMono);
-  if (Math.abs(elapsedWall - Number(elapsedMono)) > CLOCK_TOLERANCE_MS) {
+  const elapsedMono = monoToMs(nowMono) - state.lastFlushMono;
+  if (Math.abs(elapsedWall - elapsedMono) > CLOCK_TOLERANCE_MS) {
     return undefined;
   }
   const end = Math.min(nowWall, hostStart);

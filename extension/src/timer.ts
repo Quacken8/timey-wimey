@@ -3,6 +3,7 @@ import { Checker, CheckerOutput, FlushSpan } from "./types";
 import * as vscode from "vscode";
 import {
   GAP_SLACK_MS,
+  monoToMs,
   readFlushState,
   reconcileSpan,
   writeFlushState,
@@ -161,7 +162,7 @@ export class RepeatingSaver {
 
     const since = Math.max(start, dayjs(nowWall).startOf("day").valueOf());
     const wallElapsed = nowWall - start;
-    const monoElapsed = Number(this.#clock.mono() - startMono);
+    const monoElapsed = monoToMs(this.#clock.mono() - startMono);
     const awake = Math.max(0, Math.min(wallElapsed, monoElapsed));
     const end = since + Math.max(0, awake - (since - start));
     const span = { start: since, end };
@@ -234,7 +235,7 @@ export class RepeatingSaver {
     try {
       writeFlushState(this.statePath, {
         lastFlushWall: wall,
-        lastFlushMono: Number(mono),
+        lastFlushMono: monoToMs(mono),
         writeInterval: this.interval ?? 0,
         focused: this.getFocused?.() ?? false,
         sessionId: this.#sessionId,
@@ -259,7 +260,7 @@ export class RepeatingSaver {
     const elapsed = end - start;
     if (elapsed <= 0) return undefined;
     const elapsedMono =
-      startMono === undefined ? elapsed : Number(mono - startMono);
+      startMono === undefined ? elapsed : monoToMs(mono - startMono);
     return {
       span: { start, end },
       minutes: elapsed / 1000 / 60,
